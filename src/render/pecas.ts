@@ -104,6 +104,30 @@ export function materialContorno(espessura: number, cor = 0x120f2b): THREE.MeshB
   return m;
 }
 
+const degrausMacios = new THREE.DataTexture(new Uint8Array([128, 150, 205, 238, 255]), 5, 1, THREE.RedFormat);
+degrausMacios.minFilter = degrausMacios.magFilter = THREE.LinearFilter;
+degrausMacios.needsUpdate = true;
+
+/** Modelos do Blender: a cor e a sombra dos cantos já vêm pintadas nos vértices. */
+export const materialPintado = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: degrausMacios });
+
+/** Contorno dos modelos do Blender: na própria cor, mais escura. O canal alfa diz a grossura em cada ponto. */
+export function materialTraco(espessura: number): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifndef USE_SKINNING
+        transformed += normalize(normal) * ${espessura.toFixed(4)} * color.a;
+      #endif`).replace('#include <skinning_vertex>', `#include <skinning_vertex>
+      #ifdef USE_SKINNING
+        transformed += normalize(objectNormal) * ${espessura.toFixed(4)} * color.a;
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = vColor.rgb * .16 + vec3(.012, .006, .02);');
+  };
+  m.customProgramCacheKey = () => `traco${espessura}`;
+  return m;
+}
+
 /** Número fixo de 0 a 1 para um índice: o cenário é igual sempre que se passa por ele. */
 export function fixo(a: number, b = 0): number {
   let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263);

@@ -151,7 +151,7 @@ export class Cena {
       case 'morte': this.fragmentos.explodir(f.ponto.x, f.ponto.y - 0.6, 34, -f.ponto.z, 1.25); this.treme = Math.max(this.treme, 0.3); break;
       case 'decolou': this.treme = 0.5; break;
       case 'caiu': this.treme = 1.1; this.fragmentos.explodir(this.camX / 0.66, AJUSTES.voo.altitude + 1.5, 80, 0, 1.4); break;
-      case 'boss-morreu': for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
+      case 'boss-morreu': this.boneco.comemorar(); for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
       default:
     }
   }
@@ -211,7 +211,7 @@ export class Cena {
     this.amigo.atualizar(this.parado, ESQUINA.x + dele.x, ESQUINA.y, dt, true);
     this.amigo.grupo.position.z = distancia;
     if (pego >= 1) this.amigo.grupo.visible = false;
-    this.esquina.atualizar(this.escolhido, t, this.tempo, distancia);
+    this.esquina.atualizar(this.escolhido, t, this.tempo, distancia, this.retrato);
     // O escolhido recua um passo no susto e depois dispara para a rua.
     const s = this.naCalcada * this.naCalcada * (3 - 2 * this.naCalcada);
     return x + (ESQUINA.x + meu.x - meu.lado * susto * 0.4) * s;

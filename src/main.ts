@@ -8,6 +8,7 @@ import { gastarCoracoes, ler, salvar } from './dados/progresso';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
 import { Cena } from './render/cena';
+import { carregarModelos } from './render/modelos';
 import { agir, DT, type Acao, type Evento } from './sim/corrida';
 import { Partida, type Efeito, type Ordem } from './sim/partida';
 import { velocidadeEm } from './sim/velocidade';
@@ -27,6 +28,7 @@ const jogo = el('jogo');
 const celular = matchMedia('(pointer: coarse)').matches;
 const prefs = lerPreferencias();
 const progresso = ler();
+await carregarModelos();
 const cena = new Cena(el<HTMLCanvasElement>('tela'), celular);
 const som = new Som();
 

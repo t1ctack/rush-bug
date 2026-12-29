@@ -6,7 +6,7 @@ import { bola, caixa, cilindro, juntar, limitar, materialContorno, materialDesen
 /** Onde fica o poste da conversa, na calçada da direita. */
 export const ESQUINA = { x: 5.35, y: 0.19 };
 /** Lugar de cada um em relação ao poste. */
-export const LUGAR: Record<IdPersonagem, { x: number; lado: 1 | -1 }> = { menino: { x: -0.52, lado: 1 }, menina: { x: 0.52, lado: -1 } };
+export const LUGAR: Record<IdPersonagem, { x: number; lado: 1 | -1 }> = { menino: { x: -0.6, lado: 1 }, menina: { x: 0.66, lado: -1 } };
 
 /** Tempos da abertura, em segundos. */
 export const ABERTURA = { susto: 0.12, agarra: 0.45, puxa: 0.95, corre: 1.75 };
@@ -26,10 +26,10 @@ export class Esquina {
     malha.castShadow = true;
     const contorno = new THREE.Mesh(poste, materialContorno(0.014));
     // Um pouco atrás dos dois, para não tapar o rosto de ninguém
-    malha.position.z = contorno.position.z = -0.24;
+    malha.position.z = contorno.position.z = -0.42;
     this.grupo.add(malha, contorno);
     const lampada = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.8), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
-    lampada.position.set(0, 5.07, 0.76);
+    lampada.position.set(0, 5.07, 0.58);
     this.anel = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.52, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a3d }));
     this.anel.position.y = 0.025;
     this.grupo.add(lampada, this.anel);
@@ -73,7 +73,7 @@ export class Esquina {
   }
 
   /** `t` é o tempo da abertura; negativo enquanto os dois só conversam. */
-  atualizar(escolhido: IdPersonagem, t: number, tempo: number, distancia: number): void {
+  atualizar(escolhido: IdPersonagem, t: number, tempo: number, distancia: number, retrato = 0): void {
     this.grupo.visible = distancia < 14;
     if (!this.grupo.visible) return;
     this.grupo.position.set(ESQUINA.x, ESQUINA.y, distancia);
@@ -83,9 +83,10 @@ export class Esquina {
     (['menino', 'menina'] as const).forEach((id, i) => {
       const b = this.baloes[i]!, l = LUGAR[id];
       const susto = t >= ABERTURA.susto && t < ABERTURA.puxa;
-      b.visible = conversando && vez === id && !susto;
+      b.visible = conversando && vez === id && !susto && retrato < 0.5;
       if (!b.visible) return;
-      b.position.set(l.x * 1.05, 2.08 + Math.sin(tempo * 3) * 0.015, 0.1);
+      b.scale.setScalar(0.72);
+      b.position.set(l.x * 0.62, 2.3 + Math.sin(tempo * 3) * 0.015, 0.28);
       b.children.slice(1).forEach((p, k) => { p.position.y = Math.max(0, Math.sin(tempo * 7 - k * 0.9)) * 0.05; });
     });
     this.anel.visible = conversando;

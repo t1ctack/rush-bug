@@ -4,3 +4,4 @@ dist-unico/
 dist-teste/
 .env*
 *.log
+__pycache__/
