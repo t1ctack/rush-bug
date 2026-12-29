@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comprarArma, comprarCoracoes, gastarCoracoes, interpretar, melhorarCarta, progressoInicial } from '../src/dados/progresso';
+import { comprarArma, comprarCoracoes, gastarCoracoes, interpretar, melhorarCarta, melhorarMoto, progressoInicial } from '../src/dados/progresso';
 
 describe('progresso', () => {
   it('quem começa tem 10 corações e a pistola', () => {
@@ -31,7 +31,8 @@ describe('progresso', () => {
   it('nunca passa do nível máximo nem fica negativo', () => {
     const p = progressoInicial();
     p.moedas = 1e6;
-    for (let i = 0; i < 20; i++) { comprarArma(p, 'pistola'); melhorarCarta(p, 'escudo'); }
+    for (let i = 0; i < 20; i++) { comprarArma(p, 'pistola'); melhorarCarta(p, 'escudo'); melhorarMoto(p); }
+    expect(p.moto).toBe(5);
     expect(p.armas.pistola).toBe(5);
     expect(p.cartas.escudo).toBe(5);
     expect(p.moedas).toBeGreaterThan(0);

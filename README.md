@@ -55,7 +55,8 @@ src/
   sim/      regras puras: corrida, inimigos, boss, cartas, sem nada de 3D
   render/   three.js: só desenha o que a sim diz
   input/    teclado e toque viram as mesmas ações
-  ui/       telas, loja, ícones e sons
+  ui/       telas, loja e ícones
+  audio/    música e efeitos, tudo sintetizado
   dados/    progresso salvo e compras
 tests/      regras, colisões, compras e o robô
 docs/       decisões do projeto

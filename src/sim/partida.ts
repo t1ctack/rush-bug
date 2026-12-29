@@ -1,6 +1,7 @@
 import { AJUSTES } from '../config/ajustes';
 import { armaNoNivel, type Arma, type IdArma } from '../config/armas';
 import { CARTAS, forcaDa, SORTE, type IdCarta, type Raridade } from '../config/cartas';
+import { duracaoDoVoo } from '../config/moto';
 import { BOSS, dificuldade, INIMIGOS, type TipoInimigo } from '../config/inimigos';
 import { Aleatorio, seedPara } from './aleatorio';
 import { avancar, DT, estadoInicial, sairDoVeiculo, type Estado, type Evento, type Perigo } from './corrida';
@@ -73,6 +74,8 @@ export interface Equipamento {
   arma: IdArma;
   nivelDaArma: number;
   nivelDasCartas: Record<IdCarta, number>;
+  /** Bateria da moto. Sem informar, vale o nível 1. */
+  nivelDaMoto?: number;
 }
 
 const ID_BOSS = 1;
@@ -105,6 +108,8 @@ export class Partida {
 
   /** De 0 a 1. Cheia, o veículo pode ser chamado; no ar, ela vai acabando. */
   bateria: number = AJUSTES.voo.cargaInicial;
+  /** Segundos de voo com a bateria cheia. */
+  readonly duracaoDoVoo: number;
   private altitude = 0;
 
   private esfria = 0;
@@ -137,6 +142,7 @@ export class Partida {
     this.rCartas = new Aleatorio(seedPara(seed, 'cartas'));
     this.arma = armaNoNivel(equipamento.arma, equipamento.nivelDaArma);
     this.balas = this.arma.pente;
+    this.duracaoDoVoo = duracaoDoVoo(equipamento.nivelDaMoto ?? 1);
     this.pista.garantirAte(AJUSTES.pista.visao);
   }
 
@@ -348,10 +354,10 @@ export class Partida {
   /** Chama o veículo: sobe para o céu e o relógio da fase para até o pouso. */
   decolar(efeitos: Efeito[]): boolean {
     if (!this.podeVoar) return false;
-    const e = this.estado, { voo } = AJUSTES;
+    const e = this.estado;
     Object.assign(e, { voando: true, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0, protegido: AJUSTES.protecao.voo });
     this.esquecerAtaques();
-    this.pista.criarCeu(e.distancia, e.distancia + velocidadeEm(e.distancia) * (voo.duracao - 1));
+    this.pista.criarCeu(e.distancia, e.distancia + velocidadeEm(e.distancia) * (this.duracaoDoVoo + 1));
     efeitos.push({ tipo: 'decolou' });
     return true;
   }
@@ -377,7 +383,7 @@ export class Partida {
     if (voava && !e.voando) { this.pousar(); efeitos.push({ tipo: 'caiu' }); return; }
     if (e.voando) {
       this.inicioDaFase += DT;
-      this.bateria -= DT / voo.duracao;
+      this.bateria -= DT / this.duracaoDoVoo;
       if (this.bateria <= 0) { sairDoVeiculo(e); this.pousar(); efeitos.push({ tipo: 'bateria-acabou' }); }
     } else if (this.bateria < 1) this.carregar(DT / voo.recarga, efeitos);
   }

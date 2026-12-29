@@ -1,10 +1,11 @@
 import { armaNoNivel, ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, forcaDa, NIVEL_MAXIMO_CARTA, precoDaCarta, RARIDADES, type IdCarta, type Raridade } from '../config/cartas';
 import { CORACOES } from '../config/loja';
-import { comprarArma, comprarCoracoes, melhorarCarta, type Progresso } from '../dados/progresso';
+import { duracaoDoVoo, NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
+import { comprarArma, comprarCoracoes, melhorarCarta, melhorarMoto, type Progresso } from '../dados/progresso';
 import { icone } from './icones';
 
-export type Aba = 'armas' | 'cartas' | 'coracoes';
+export type Aba = 'armas' | 'moto' | 'cartas' | 'coracoes';
 const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const niveis = (nivel: number, max: number) => `<span class="niveis" role="img" aria-label="Nível ${nivel} de ${max}">${Array.from({ length: max }, (_, i) => `<i${i < nivel ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
 
@@ -21,6 +22,7 @@ export class Loja {
       if (acao === 'equipar') progresso.arma = id as IdArma;
       else if (acao === 'arma') comprou = comprarArma(progresso, id as IdArma);
       else if (acao === 'carta') comprou = melhorarCarta(progresso, id as IdCarta);
+      else if (acao === 'moto') comprou = melhorarMoto(progresso);
       else if (acao === 'coracoes') comprou = comprarCoracoes(progresso, Number(id));
       const foco = `[data-acao="${acao}"][data-id="${id}"]`;
       this.desenhar();
@@ -36,7 +38,7 @@ export class Loja {
 
   desenhar(): void {
     const topo = this.alvo.scrollTop;
-    this.alvo.innerHTML = this.aba === 'armas' ? this.armas() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
+    this.alvo.innerHTML = this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
     this.alvo.scrollTop = topo;
   }
 
@@ -50,6 +52,13 @@ export class Loja {
         <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Cooldown', agora.resfriamento, depois?.resfriamento, ' s')}</dl></div>
         <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(a.id, nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}</div></article>`;
     }).join('');
+  }
+
+  private moto(): string {
+    const nivel = this.progresso.moto, maximo = nivel >= NIVEL_MAXIMO_MOTO;
+    return `<article><div class="desenho">${icone('moto')}</div><div class="texto"><h3>Bateria da moto</h3>${niveis(nivel, NIVEL_MAXIMO_MOTO)}<p>Mais carga, mais tempo no céu antes de voltar para a rua.</p>
+      <dl><div><dt>Tempo de voo</dt><dd>${duracaoDoVoo(nivel)} s${maximo ? '' : ` <em>${duracaoDoVoo(nivel + 1)} s</em>`}</dd></div></dl></div>
+      <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('moto', 'bateria', 'Melhorar', precoDaMoto(nivel))}</div></article>`;
   }
 
   private cartas(): string {

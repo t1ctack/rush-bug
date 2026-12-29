@@ -109,7 +109,7 @@ describe('veículo', () => {
     p.pista.ceu = [];
     const inicio = p.estado.tempo;
     while (p.estado.voando) { p.estado.protegido = 1; p.avancar(ev, ef); }
-    expect(p.estado.tempo - inicio).toBeCloseTo(AJUSTES.voo.duracao, 0);
+    expect(p.estado.tempo - inicio).toBeCloseTo(15, 0);
     expect(p.bateria).toBeLessThan(0.05);
     for (let i = 0; i < 180; i++) p.avancar(ev, ef);
     expect(p.estado.vivo).toBe(true);
@@ -128,6 +128,17 @@ describe('veículo', () => {
       while (p.estado.tempo < fim) p.avancar(ev, ef);
       expect(p.estado.vivo, `seed ${seed}`).toBe(true);
     }
+  });
+
+  it('bateria melhor voa por mais tempo, com obstáculos até o fim', () => {
+    const p = new Partida(3, { ...basico, nivelDaMoto: 5 }), ev: Evento[] = [], ef: Efeito[] = [];
+    p.bateria = 1;
+    p.decolar(ef);
+    const inicio = p.estado.tempo, de = p.estado.distancia;
+    const ultimo = p.pista.ceu.at(-1)!.inicio;
+    while (p.estado.voando) { p.estado.protegido = 1; p.avancar(ev, ef); }
+    expect(p.estado.tempo - inicio).toBeCloseTo(30, 0);
+    expect((ultimo - de) / (p.estado.distancia - de)).toBeGreaterThan(0.85);
   });
 
   it('o relógio da fase para durante o voo', () => {

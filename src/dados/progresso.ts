@@ -1,6 +1,7 @@
 import { ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta, type IdCarta } from '../config/cartas';
 import { CORACOES } from '../config/loja';
+import { NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, type IdPersonagem } from '../config/personagens';
 
 export interface Recorde { distancia: number; mortes: number; bosses: number }
@@ -14,6 +15,8 @@ export interface Progresso {
   /** Nível de cada arma. 0 = ainda não comprou. */
   armas: Record<IdArma, number>;
   cartas: Record<IdCarta, number>;
+  /** Nível da bateria da moto. */
+  moto: number;
   recorde: Recorde;
 }
 
@@ -24,6 +27,7 @@ export function progressoInicial(): Progresso {
     versao: 1, moedas: 0, coracoes: CORACOES.iniciais, personagem: 'menino', arma: 'pistola',
     armas: { pistola: 1, rajada: 0, canhao: 0 },
     cartas: Object.fromEntries(CARTAS.map((c) => [c.id, 1])) as Record<IdCarta, number>,
+    moto: 1,
     recorde: { distancia: 0, mortes: 0, bosses: 0 },
   };
 }
@@ -41,6 +45,7 @@ export function interpretar(texto: string | null): Progresso {
   p.coracoes = inteiro(s.coracoes, 0, 9_999_999, p.coracoes);
   for (const a of ARMAS) p.armas[a.id] = inteiro(s.armas?.[a.id], a.preco === 0 ? 1 : 0, NIVEL_MAXIMO, p.armas[a.id]);
   for (const c of CARTAS) p.cartas[c.id] = inteiro(s.cartas?.[c.id], 1, NIVEL_MAXIMO_CARTA, 1);
+  p.moto = inteiro(s.moto, 1, NIVEL_MAXIMO_MOTO, 1);
   if (PERSONAGENS.some((x) => x.id === s.personagem)) p.personagem = s.personagem!;
   if (s.arma && p.armas[s.arma] > 0) p.arma = s.arma;
   for (const k of ['distancia', 'mortes', 'bosses'] as const) p.recorde[k] = inteiro(s.recorde?.[k], 0, 99_999_999, 0);
@@ -72,6 +77,11 @@ export function comprarArma(p: Progresso, id: IdArma): boolean {
 export function melhorarCarta(p: Progresso, id: IdCarta): boolean {
   if (p.cartas[id] >= NIVEL_MAXIMO_CARTA || !pagar(p, precoDaCarta(p.cartas[id]))) return false;
   p.cartas[id]++;
+  return true;
+}
+export function melhorarMoto(p: Progresso): boolean {
+  if (p.moto >= NIVEL_MAXIMO_MOTO || !pagar(p, precoDaMoto(p.moto))) return false;
+  p.moto++;
   return true;
 }
 export function comprarCoracoes(p: Progresso, i: number): boolean {

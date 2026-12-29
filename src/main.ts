@@ -14,7 +14,8 @@ import { velocidadeEm } from './sim/velocidade';
 import { icone } from './ui/icones';
 import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Posicao } from './ui/preferencias';
-import { Som } from './ui/som';
+import type { Clima } from './audio/musica';
+import { Som } from './audio/som';
 
 type Tela = 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
 
@@ -46,7 +47,7 @@ const mouse = { x: 0, y: 0, apertado: false };
 let robo: ((p: Partida) => void) | null = null;
 
 function novaPartida(seed = crypto.getRandomValues(new Uint32Array(1))[0]!): Partida {
-  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas } });
+  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto });
 }
 
 // ---------- Telas ----------
@@ -260,10 +261,12 @@ function escolherPersonagem(id: IdPersonagem): void {
   todos('[data-personagem]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.personagem === id)));
   cena.vestir(id, progresso.arma);
 }
-function preferir(chave: 'calmo' | 'mudo', v: boolean): void {
+function preferir(chave: 'calmo' | 'mudo' | 'semMusica', v: boolean): void {
   prefs[chave] = v;
   cena.calmo = prefs.calmo;
   som.mudo = prefs.mudo;
+  som.semMusica = prefs.semMusica;
+  if (prefs.mudo) som.ajustarMusica(); else if (navigator.userActivation?.hasBeenActive) som.acordar();
   el<HTMLInputElement>(chave).checked = v;
   salvarPreferencias(prefs);
 }
@@ -328,6 +331,13 @@ function mostrarOrdem(o: Ordem | null): void {
 }
 
 let somDoAnuncio = 0;
+/** A música nunca recomeça: só muda de arranjo conforme a cena. */
+function climaDaMusica(): Clima {
+  if (tela === 'menu' || tela === 'loja') return 'menu';
+  if (tela !== 'correndo' && tela !== 'abertura') return 'abafada';
+  if (partida.estado.voando) return 'ceu';
+  return partida.fase === 'horda' ? 'horda' : partida.fase === 'boss' ? 'boss' : 'corrida';
+}
 function anunciar(titulo: string, texto: string): void {
   const a = el('anuncio');
   a.innerHTML = `<strong>${titulo}</strong><span>${texto}</span>`;
@@ -428,6 +438,8 @@ function quadro(agora: number): void {
     }
   }
 
+  som.mudarClima(climaDaMusica(), tela === 'caindo' ? 0.15 : 0.5);
+
   quadros++; relogio += dt;
   if (relogio >= 0.5) {
     if (!el('painel').hidden) {
@@ -479,10 +491,10 @@ todos('[data-posicao]').forEach((b) => b.addEventListener('click', () => escolhe
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
 el('personagens').innerHTML = PERSONAGENS.map((p) => `<button type="button" data-personagem="${p.id}">${p.nome}</button>`).join('');
 todos('[data-personagem]').forEach((b) => b.addEventListener('click', () => escolherPersonagem(b.dataset.personagem as IdPersonagem)));
-for (const k of ['calmo', 'mudo'] as const) el(k).addEventListener('change', () => preferir(k, el<HTMLInputElement>(k).checked));
+for (const k of ['calmo', 'mudo', 'semMusica'] as const) el(k).addEventListener('change', () => preferir(k, el<HTMLInputElement>(k).checked));
 todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } som.dormir(document.hidden); });
 window.addEventListener('blur', pausar);
 window.addEventListener('resize', ajustarTela);
 window.addEventListener('contextmenu', (ev) => { if (celular || tela === 'correndo') ev.preventDefault(); });
@@ -490,6 +502,7 @@ window.addEventListener('contextmenu', (ev) => { if (celular || tela === 'corren
 jogo.classList.toggle('celular', celular);
 preferir('calmo', prefs.calmo);
 preferir('mudo', prefs.mudo);
+preferir('semMusica', prefs.semMusica);
 escolherPersonagem(progresso.personagem);
 escolherPosicao(prefs.posicao);
 mostrar('menu');

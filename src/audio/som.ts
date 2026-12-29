@@ -1,8 +1,9 @@
 import type { TipoAtaque } from '../sim/partida';
+import { Musica, type Clima } from './musica';
 
 type Onda = OscillatorType;
 
-/** Sons feitos na hora pelo navegador, sem arquivos. São provisórios. */
+/** Efeitos e música feitos na hora pelo navegador, sem arquivos. */
 export class Som {
   private ctx: AudioContext | null = null;
   private saida: GainNode | null = null;
@@ -10,6 +11,9 @@ export class Som {
   private moeda = 0;
   private ultimaMoeda = 0;
   mudo = false;
+  semMusica = false;
+  private musica: Musica | null = null;
+  private clima: Clima = 'menu';
 
   /** Só pode começar depois de um toque ou clique. */
   acordar(): void {
@@ -26,8 +30,23 @@ export class Som {
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
       void this.ctx.resume();
+      if (!this.musica && this.saida && this.ruido) {
+        this.musica = new Musica(this.ctx, this.saida, this.ruido);
+        this.musica.mudarClima(this.clima, 0.01);
+      }
+      this.ajustarMusica();
     } catch { this.ctx = null; }
   }
+  /** Som e música seguem as preferências na hora em que elas mudam. */
+  ajustarMusica(): void {
+    if (this.mudo || this.semMusica) this.musica?.parar(); else this.musica?.tocar();
+  }
+  mudarClima(c: Clima, demora?: number): void {
+    this.clima = c;
+    this.musica?.mudarClima(c, demora);
+  }
+  /** Aba escondida: silêncio, sem gastar bateria. */
+  dormir(sim: boolean): void { if (sim) void this.ctx?.suspend(); else if (!this.mudo) void this.ctx?.resume(); }
 
   private nota(onda: Onda, de: number, para: number, dura: number, volume = 0.5, atraso = 0): void {
     if (this.mudo || !this.ctx || !this.saida) return;

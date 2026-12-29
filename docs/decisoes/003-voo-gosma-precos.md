@@ -34,3 +34,8 @@ Na primeira volta, um jogador fraco junta perto de 100 moedas, um médio 150 e u
 | Power-up, do nível 1 ao 5 | 100 a 550 | 500, 1.200, 2.600, 5.000 |
 
 Melhorar a Rajada custa 1,5 vez o preço da Pistola, e o Canhão, 2 vezes.
+
+## Bateria e música (pedido seguinte)
+
+- **Bateria da moto** melhora na loja, em cinco níveis: 15, 18, 21, 25 e 30 segundos de voo. Custa 700, 1.700, 3.600 e 7.000 moedas.
+- **Música** original em looping de 51 segundos, a 150 batidas por minuto, com levada de funk e som de videogame antigo. Ela nunca recomeça: o arranjo muda no menu, na corrida, na horda, no boss, no céu e quando o jogador cai.
