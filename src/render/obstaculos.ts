@@ -10,7 +10,7 @@ const VISAO = 150;
 const MODULO = AJUSTES.obstaculo.bloco.comprimento;
 
 /** Barreira listrada, na altura do joelho: pule. */
-function barreira(): { corpo: Caixa[]; brilho: Caixa[] } {
+export function barreira(): { corpo: Caixa[]; brilho: Caixa[] } {
   const corpo: Caixa[] = [[0.16, 0.9, 0.5, -0.8, 0.45, 0, CORES.corpoObstaculo], [0.16, 0.9, 0.5, 0.8, 0.45, 0, CORES.corpoObstaculo],
     [1.9, 0.46, 0.2, 0, 0.62, 0, CORES.corpoObstaculo]];
   const brilho: Caixa[] = [[1.94, 0.09, 0.26, 0, 0.88, 0, CORES.pular]];
@@ -19,7 +19,7 @@ function barreira(): { corpo: Caixa[]; brilho: Caixa[] } {
 }
 
 /** Placa flutuante com setas para baixo: deslize. */
-function placaSuspensa(): { corpo: Caixa[]; brilho: Caixa[] } {
+export function placaSuspensa(): { corpo: Caixa[]; brilho: Caixa[] } {
   const corpo: Caixa[] = [[2.0, 1.75, 0.5, 0, 2.05, 0, CORES.corpoObstaculo]];
   const brilho: Caixa[] = [[2.06, 0.13, 0.56, 0, 1.2, 0, CORES.abaixar]];
   for (const x of [-0.55, 0, 0.55]) for (const y of [1.72, 2.2]) {

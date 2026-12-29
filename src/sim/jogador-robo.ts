@@ -8,6 +8,9 @@ export class JogadorRobo {
   private passos = 0;
   private espera = 0;
   semSaida = 0;
+  voa = true;
+  voos = 0;
+  quedas = 0;
 
   /** `pontaria`: chance de cada tiro mirar em alguém. `cadencia`: segundos entre cliques. */
   constructor(private readonly pontaria = 0.7, private readonly cadencia = 0.3, private proximoTiro = 0) {}
@@ -15,6 +18,7 @@ export class JogadorRobo {
   jogar(p: Partida, eventos: Evento[], efeitos: Efeito[]): void {
     const e = p.estado;
     if (p.fase === 'cartas') { p.escolherCarta(0); return; }
+    if (this.voa && p.podeVoar && p.decolar(efeitos)) this.voos++;
     if (this.passos++ % 12 === 0) {
       this.espera = Math.max(0, this.espera - 0.1);
       const saida = procurarSaida(e, p.pista, p.ataques, { reacao: this.espera, intervalo: 0.2, horizonte: 3.2, passo: 1 / 120, limite: 30000 });

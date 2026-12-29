@@ -4,6 +4,8 @@ import { Copias } from './pecas';
 
 interface Pedaco { x: number; y: number; z: number; vx: number; vy: number; vz: number; vida: number; total: number; tam: number; cor: THREE.Color }
 const PALETA = [CORES.desviar, 0xf23bd8, CORES.abaixar, CORES.faixa, CORES.asfaltoClaro].map((c) => new THREE.Color(c));
+/** Pingos da gosma: quase tudo preto, com um colorido aqui e ali. */
+const PINGOS = [0x07060d, 0x100c1c, 0x07060d, 0x0d0a18, 0x07060d, 0xf23bd8, 0x07060d, 0x100c1c, 0x35e0e6, 0x07060d, 0xff3f5e].map((c) => new THREE.Color(c));
 const POEIRA = [new THREE.Color(CORES.faixa), new THREE.Color(CORES.ceuMeio)];
 const DOURADO = [new THREE.Color(CORES.moeda), new THREE.Color(0xfff2c2)];
 const MAXIMO = 420;
@@ -43,17 +45,17 @@ export class Fragmentos {
     for (let i = 0; i < quantos; i++) {
       const vida = 0.5 + Math.random() * 0.9;
       this.soltar({ x: x + (Math.random() - 0.5) * 0.6, y: y + Math.random() * 1.6, z: z + (Math.random() - 0.5) * 0.5 * tamanho,
-        vx: (Math.random() - 0.5) * 11 * tamanho, vy: 1 + Math.random() * 8 * tamanho, vz: Math.random() * 7 - 1.5, vida, total: vida, tam: (0.1 + Math.random() * 0.2) * tamanho, cor: PALETA[i % PALETA.length]! });
+        vx: (Math.random() - 0.5) * 11 * tamanho, vy: 1 + Math.random() * 8 * tamanho, vz: Math.random() * 7 - 1.5, vida, total: vida, tam: (0.1 + Math.random() * 0.2) * tamanho, cor: (i % 3 ? PINGOS[i % PINGOS.length] : PALETA[i % PALETA.length])! });
     }
   }
 
   atualizar(dt: number, velocidade: number): void {
-    // Restos da pista subindo atrás do jogador, no ritmo da corrida.
+    // Pingos de gosma saltando atrás do jogador, no ritmo da corrida.
     this.acumulado += dt * velocidade * 1.5;
     for (; this.acumulado > 1; this.acumulado--) {
       const vida = 0.7 + Math.random() * 0.6;
-      this.soltar({ x: (Math.random() - 0.5) * 8, y: -0.6, z: 1.8 + Math.random() * 3, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 4.5, vz: velocidade * 0.12,
-        vida, total: vida, tam: 0.08 + Math.random() * 0.2, cor: PALETA[Math.floor(Math.random() * PALETA.length)]! });
+      this.soltar({ x: (Math.random() - 0.5) * 13, y: 0.2, z: 1.6 + Math.random() * 3, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 4.5, vz: velocidade * 0.12,
+        vida, total: vida, tam: 0.1 + Math.random() * 0.24, cor: PINGOS[Math.floor(Math.random() * PINGOS.length)]! });
     }
     this.copias.comecar();
     this.lista = this.lista.filter((p) => (p.vida -= dt) > 0);

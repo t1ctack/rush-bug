@@ -85,6 +85,12 @@ export class Som {
     else for (const t of [0, 0.11]) this.nota('square', 520, 500, 0.07, 0.24, t);
   }
   fase(boss: boolean): void { (boss ? [110, 104, 98, 82] : [262, 330, 392]).forEach((f, i) => this.nota(boss ? 'sawtooth' : 'square', f, f, boss ? 0.32 : 0.12, 0.28, i * (boss ? 0.2 : 0.09))); }
+  pegar(): void { this.nota('sawtooth', 70, 210, 0.5, 0.4, 0.1); this.chiado(0.9, 900, 0.6, 0.12); [0.5, 0.62, 0.74, 0.88].forEach((a) => this.nota('sine', 260, 70, 0.14, 0.45, a)); this.nota('sawtooth', 320, 40, 0.6, 0.3, 1.0); }
+  decolar(): void { this.nota('sawtooth', 90, 620, 0.7, 0.32); this.chiado(0.7, 5200, 0.4); }
+  cair(): void { this.nota('sawtooth', 700, 60, 0.6, 0.35); this.chiado(0.5, 2600, 0.55); }
+  semBateria(): void { [440, 330, 220].forEach((f, i) => this.nota('square', f, f, 0.12, 0.25, i * 0.13)); }
+  veiculoPronto(): void { [523, 784, 1047].forEach((f, i) => this.nota('triangle', f, f, 0.12, 0.35, i * 0.07)); }
+  mudarAltura(sobe: boolean): void { this.nota('triangle', sobe ? 300 : 460, sobe ? 460 : 300, 0.12, 0.25); }
   carta(): void { [392, 523, 659, 784].forEach((f, i) => this.nota('square', f, f, 0.14, 0.2, i * 0.07)); }
   comprar(): void { [659, 880].forEach((f, i) => this.nota('square', f, f, 0.1, 0.22, i * 0.08)); }
   reviver(): void { [220, 330, 440, 660, 880].forEach((f, i) => this.nota('triangle', f, f * 1.02, 0.16, 0.4, i * 0.07)); }

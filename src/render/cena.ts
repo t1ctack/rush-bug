@@ -1,20 +1,27 @@
 import * as THREE from 'three';
+import { AJUSTES } from '../config/ajustes';
 import type { IdArma } from '../config/armas';
 import type { IdPersonagem } from '../config/personagens';
-import type { Estado, Evento } from '../sim/corrida';
+import { estadoInicial, type Estado, type Evento } from '../sim/corrida';
 import type { Efeito, Partida, Ponto } from '../sim/partida';
 import { progresso, velocidadeEm } from '../sim/velocidade';
+import { ABERTURA, ESQUINA, Esquina, falando, LUGAR } from './abertura';
 import { Cidade } from './cidade';
 import { Combate } from './combate';
 import { CORES } from './cores';
 import { Estrada } from './estrada';
 import { Fragmentos } from './fragmentos';
+import { Gosma } from './gosma';
 import { BossVisual, Inimigos } from './inimigos';
 import { Obstaculos } from './obstaculos';
 import { amortecer, Copias, fixo, limitar } from './pecas';
 import { Personagem } from './personagem';
+import { Ceu, Veiculo } from './voo';
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
+
+/** No menu, o personagem fica no meio da quadra, longe do cruzamento. */
+export const MEIO_DA_QUADRA = 35;
 
 /** Desenha o estado da corrida. Nunca muda as regras. */
 export class Cena {
@@ -22,6 +29,15 @@ export class Cena {
   private readonly cena = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
   private readonly boneco = new Personagem();
+  /** O outro personagem: conversa no menu e é pego na abertura. */
+  private readonly amigo = new Personagem();
+  private readonly parado = estadoInicial();
+  private readonly esquina: Esquina;
+  private escolhido: IdPersonagem = 'menino';
+  /** Tempo da abertura; -1 fora dela. */
+  private abre = -1;
+  /** 1 na calçada, 0 já correndo na rua. */
+  private naCalcada = 1;
   private readonly inimigos = new Inimigos();
   private readonly boss = new BossVisual();
   private readonly combate = new Combate();
@@ -29,6 +45,9 @@ export class Cena {
   private readonly obstaculos = new Obstaculos();
   private readonly cidade: Cidade;
   private readonly fragmentos = new Fragmentos();
+  private readonly gosma: Gosma;
+  private readonly veiculo = new Veiculo();
+  private readonly ceuObstaculos = new Ceu();
   private readonly riscos: Copias;
   private readonly sombra: THREE.Mesh;
   private readonly sol = new THREE.DirectionalLight(0xffe2d2, 2.3);
@@ -41,18 +60,22 @@ export class Cena {
   private escala: number;
   private piso = 0;
   private golpe = 0;
+  /** 0 na rua, 1 no céu. */
+  private voo = 0;
   private lento = 0;
   private rapido = 0;
   calmo = false;
   /** Metros já corridos antes desta corrida: o cenário continua de onde estava ao recomeçar. */
-  base = 0;
+  base = MEIO_DA_QUADRA;
 
   constructor(canvas: HTMLCanvasElement, private readonly celular: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.escala = Math.min(window.devicePixelRatio, celular ? 1.5 : 1.75);
     const nevoa = new THREE.Color(CORES.nevoa);
     this.cena.fog = new THREE.Fog(nevoa, FAIXA_NEVOA.x, FAIXA_NEVOA.y);
-    this.cidade = new Cidade(nevoa, FAIXA_NEVOA);
+    this.cidade = new Cidade(nevoa, FAIXA_NEVOA, celular);
+    this.gosma = new Gosma(celular);
+    this.esquina = new Esquina(celular);
 
     this.cena.add(new THREE.HemisphereLight(0xb9b4ff, 0x4a3570, 2.1), this.sol, this.sol.target);
     this.sol.position.set(-7, 15, 6);
@@ -70,7 +93,7 @@ export class Cena {
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    this.cena.add(this.ceu(), this.cidade.grupo, this.estrada.grupo, this.obstaculos.grupo, this.boneco.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.fragmentos.malha, this.riscos.malha);
+    this.cena.add(this.ceu(), this.cidade.grupo, this.estrada.grupo, this.obstaculos.grupo, this.boneco.grupo, this.amigo.grupo, this.esquina.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.gosma.malha, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
   }
 
   private ceu(): THREE.Mesh {
@@ -103,10 +126,22 @@ export class Cena {
   reiniciar(): void {
     this.boneco.reiniciar();
     this.fragmentos.limpar();
-    this.treme = this.mergulho = this.camX = this.golpe = this.piso = 0;
+    this.treme = this.mergulho = this.camX = this.golpe = this.piso = this.voo = 0;
+    this.gosma.recuar();
   }
 
-  vestir(quem: IdPersonagem, arma: IdArma): void { this.boneco.vestir(quem, arma); }
+  vestir(quem: IdPersonagem, arma: IdArma): void {
+    this.escolhido = quem;
+    this.boneco.vestir(quem, arma);
+    this.amigo.vestir(quem === 'menino' ? 'menina' : 'menino', 'pistola');
+  }
+
+  /** Volta para a conversa no poste. */
+  irParaEsquina(): void { this.abre = -1; this.naCalcada = 1; this.base = MEIO_DA_QUADRA; }
+  /** A gosma ataca. Devolve quantos segundos a cena dura. */
+  comecarAbertura(): number { this.abre = 0; return ABERTURA.corre; }
+  /** Já na rua, sem passar pela calçada (ao recomeçar depois de uma queda). */
+  semAbertura(): void { this.abre = -1; this.naCalcada = 0; }
 
   efeito(f: Efeito): void {
     switch (f.tipo) {
@@ -114,6 +149,8 @@ export class Cena {
       case 'acerto': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z + 0.5); break;
       case 'explosao': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z, 26, 11); this.treme = Math.max(this.treme, 0.35); break;
       case 'morte': this.fragmentos.explodir(f.ponto.x, f.ponto.y - 0.6, 34, -f.ponto.z, 1.25); this.treme = Math.max(this.treme, 0.3); break;
+      case 'decolou': this.treme = 0.5; break;
+      case 'caiu': this.treme = 1.1; this.fragmentos.explodir(this.camX / 0.66, AJUSTES.voo.altitude + 1.5, 80, 0, 1.4); break;
       case 'boss-morreu': for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
       default:
     }
@@ -156,28 +193,61 @@ export class Cena {
     }
   }
 
+  /** Cuida dos dois na calçada e devolve onde o escolhido está de verdade. */
+  private atuarNaEsquina(x: number, distancia: number, dt: number, menu: boolean): number {
+    if (this.abre >= 0) this.abre += dt;
+    const t = this.abre;
+    if (!menu) this.naCalcada = Math.max(0, this.naCalcada - dt / 0.8);
+    const perto = this.naCalcada > 0 || distancia < 14 && t >= 0;
+    this.esquina.grupo.visible = this.amigo.grupo.visible = perto && this.abre > -2;
+    if (!perto) { this.boneco.cena = null; return x; }
+    const meu = LUGAR[this.escolhido], dele = LUGAR[this.escolhido === 'menino' ? 'menina' : 'menino'];
+    const vez = t < 0 ? falando(this.tempo) : null;
+    const susto = t < 0 ? 0 : limitar((t - ABERTURA.susto) / 0.14);
+    const pego = limitar((t - ABERTURA.agarra) / 0.95);
+    if (t >= ABERTURA.susto && t < ABERTURA.puxa + 0.3 && menu) this.treme = Math.max(this.treme, 0.42);
+    this.boneco.cena = menu ? { lado: meu.lado, fala: vez === this.escolhido, susto, pego: 0 } : null;
+    this.amigo.cena = { lado: dele.lado, fala: vez !== null && vez !== this.escolhido, susto, pego };
+    this.amigo.atualizar(this.parado, ESQUINA.x + dele.x, ESQUINA.y, dt, true);
+    this.amigo.grupo.position.z = distancia;
+    if (pego >= 1) this.amigo.grupo.visible = false;
+    this.esquina.atualizar(this.escolhido, t, this.tempo, distancia);
+    // O escolhido recua um passo no susto e depois dispara para a rua.
+    const s = this.naCalcada * this.naCalcada * (3 - 2 * this.naCalcada);
+    return x + (ESQUINA.x + meu.x - meu.lado * susto * 0.4) * s;
+  }
+
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
 
   /** x, y e distância já vêm suavizados entre dois passos da simulação. */
   desenhar(partida: Partida, x: number, y: number, distancia: number, dt: number, andando: boolean, menu: boolean): void {
     this.tempo += dt;
+    x = this.atuarNaEsquina(x, distancia, dt, menu);
     const e = partida.estado;
     const p = progresso(distancia);
     const v = andando ? velocidadeEm(distancia) : 0;
 
-    this.estrada.atualizar(this.base + distancia, this.calmo ? 0 : this.tempo);
+    const tempo = this.calmo ? this.tempo * 0.25 : this.tempo;
+    this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
+    this.estrada.atualizar(this.base + distancia);
+    this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
+    this.ceuObstaculos.grupo.visible = !menu;
+    this.ceuObstaculos.atualizar(partida.pista.ceu, distancia);
     this.obstaculos.grupo.visible = this.combate.grupo.visible = !menu;
     this.obstaculos.atualizar(partida.pista, e.indice, distancia);
-    this.piso = amortecer(this.piso, e.piso, 16, dt);
+    this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
     this.inimigos.atualizar(partida, this.tempo);
     this.boss.atualizar(partida.boss, partida, this.tempo, dt);
-    this.cidade.atualizar(this.base + distancia, this.tempo, this.calmo);
-    this.fragmentos.atualizar(dt, v);
+    this.cidade.atualizar(this.base + distancia, tempo);
+    this.fragmentos.atualizar(dt, this.voo > 0.5 ? 0 : v);
     this.boneco.atualizar(e, x, y, dt, menu);
-    this.sombra.position.set(x, e.piso + 0.03, 0);
-    this.sombra.scale.setScalar(1 - limitar((y - e.piso) / 1.75) * 0.45);
+    this.boneco.grupo.position.y += ESQUINA.y * limitar((x - 3.6) / 0.3);
+    this.veiculo.atualizar(e.voando, x, y, this.boneco.inclinacao, partida.bateria, this.tempo);
+    const pisoReal = e.voando ? 0 : e.piso;
+    this.sombra.position.set(x, Math.max(pisoReal, this.boneco.grupo.position.y - y) + 0.03, 0);
+    this.sombra.scale.setScalar(1 - limitar((y - pisoReal) / 1.75) * 0.45);
 
     this.riscos.comecar();
     const forca = limitar((p - 0.25) / 0.6);
@@ -199,13 +269,14 @@ export class Cena {
     const w = this.tempo * 34;
     const s = m * m * (3 - 2 * m);
     this.golpe = amortecer(this.golpe, 0, 16, dt);
-    const alto = this.piso * 0.55 + (y - this.piso) * 0.2;
+    // No céu a câmera acompanha o veículo; na rua, quase não sobe com o pulo.
+    const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 - 1.4) * this.voo;
     // Correndo: atrás e acima. No menu: de perto, com o personagem ao lado do texto.
-    const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 3.95 + r * 1.1 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 6.4 + r * 1.5 - this.golpe * 0.12);
-    const vitrine = this.b.set(-0.95 + r * 0.95, 1.35 + r * 0.05, 3.7 + r * 1.75);
+    const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 4.35 + r * 0.9 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 7.1 + r * 1.2 - this.golpe * 0.12);
+    const vitrine = this.b.set(ESQUINA.x + (-1.35 + r * 1.35) + Math.sin(w * 1.7) * t * 0.5, 1.62 + Math.sin(w * 2.3) * t * 0.5, 4.1 + r * 2);
     this.camera.position.copy(corrida).lerp(vitrine, s);
-    const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * 0.8, -7);
-    const olharVitrine = this.b.set(-0.8 + r * 0.8, 1.08 - r * 0.2, 0);
+    const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * (0.8 + this.voo * 0.2) + this.voo * 0.9, -7);
+    const olharVitrine = this.b.set(ESQUINA.x - 1.15 + r * 1.15, 1.3 - r * 0.26, 0);
     this.camera.lookAt(olharCorrida.lerp(olharVitrine, s));
     this.camera.rotation.z += (-(x - this.camX / 0.66) * 0.012 + Math.sin(w * 1.1) * t * 0.05) * (1 - s);
     this.camera.fov = (58 + r * 10 + p * 13) * (1 - s) + (40 + r * 8) * s;

@@ -37,9 +37,9 @@ export function procurarSaida(estado: Estado, pista: Pista, perigos: readonly Pe
       eventos.length = 0;
       if (acao) agir(n, acao, pista, eventos);
       for (let i = 0; i < passos && n.vivo; i++) avancar(n, pista, eventos, dt, perigos);
-      if (!n.vivo || eventos.includes('tropecou')) continue;
+      if (!n.vivo || eventos.includes('tropecou') || eventos.includes('caiu')) continue;
       const nova = Math.max(0, (acao ? p.intervalo : espera) - DECISAO);
-      const chave = `${Math.round(n.tempo * 10)}|${n.faixa}|${n.x.toFixed(1)}|${n.y.toFixed(1)}|${Math.sign(n.vy)}|${Math.ceil(n.deslize * 10)}|${+n.deslizarAoPousar}|${Math.ceil(n.memoriaDoPulo * 10)}|${Math.ceil(nova * 10)}`;
+      const chave = `${Math.round(n.tempo * 10)}|${n.faixa}|${n.nivel}|${n.x.toFixed(1)}|${n.y.toFixed(1)}|${Math.sign(n.vy)}|${Math.ceil(n.deslize * 10)}|${+n.deslizarAoPousar}|${Math.ceil(n.memoriaDoPulo * 10)}|${Math.ceil(nova * 10)}`;
       if (visto.has(chave)) continue;
       visto.add(chave);
       const resto = descer(n, nova);

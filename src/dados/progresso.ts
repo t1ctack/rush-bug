@@ -64,7 +64,7 @@ function pagar(p: Progresso, preco: number): boolean {
 export function comprarArma(p: Progresso, id: IdArma): boolean {
   const nivel = p.armas[id];
   if (nivel >= NIVEL_MAXIMO) return false;
-  if (!pagar(p, nivel === 0 ? ARMAS.find((a) => a.id === id)!.preco : precoDaArma(nivel))) return false;
+  if (!pagar(p, nivel === 0 ? ARMAS.find((a) => a.id === id)!.preco : precoDaArma(id, nivel))) return false;
   p.armas[id]++;
   if (nivel === 0) p.arma = id;
   return true;

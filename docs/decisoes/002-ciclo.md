@@ -24,6 +24,8 @@
 
 ## Preços
 
+Estes foram os primeiros valores. Os atuais estão na [decisão 003](003-voo-gosma-precos.md).
+
 Medidos com o robô jogando 14 partidas de cada perfil. Na primeira volta, um jogador fraco junta perto de 90 moedas, um médio 145 e um bom 175.
 
 | Item | Moedas |

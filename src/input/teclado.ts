@@ -7,8 +7,8 @@ const CORRIDA: Record<string, Acao> = {
   KeyW: 'pular', ArrowUp: 'pular',
   KeyS: 'abaixar', ArrowDown: 'abaixar',
 };
-export type Comando = 'confirmar' | 'pausar' | 'painel' | 'recarregar' | 'carta1' | 'carta2' | 'carta3';
-const MENU: Record<string, Comando> = { Space: 'confirmar', Enter: 'confirmar', Escape: 'pausar', KeyP: 'pausar', KeyF: 'painel', KeyR: 'recarregar',
+export type Comando = 'confirmar' | 'pausar' | 'painel' | 'recarregar' | 'voar' | 'carta1' | 'carta2' | 'carta3';
+const MENU: Record<string, Comando> = { Space: 'confirmar', Enter: 'confirmar', Escape: 'pausar', KeyP: 'pausar', KeyF: 'painel', KeyR: 'recarregar', KeyE: 'voar',
   Digit1: 'carta1', Digit2: 'carta2', Digit3: 'carta3', Numpad1: 'carta1', Numpad2: 'carta2', Numpad3: 'carta3' };
 
 export function ouvirTeclado(aoAgir: (a: Acao) => void, aoComandar: (c: Comando) => boolean): void {

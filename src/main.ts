@@ -9,14 +9,14 @@ import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
 import { Cena } from './render/cena';
 import { agir, DT, type Acao, type Evento } from './sim/corrida';
-import { Partida, type Efeito } from './sim/partida';
+import { Partida, type Efeito, type Ordem } from './sim/partida';
 import { velocidadeEm } from './sim/velocidade';
 import { icone } from './ui/icones';
 import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Posicao } from './ui/preferencias';
 import { Som } from './ui/som';
 
-type Tela = 'menu' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
+type Tela = 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -36,6 +36,7 @@ let antes = { x: 0, y: 0, d: 0 };
 let ritmo = 1;
 let naTela = 0;
 let depositado = 0;
+let fimDaAbertura = 0;
 let giro: Giro = 0;
 let voltarPara: Tela = 'menu';
 const eventos: Evento[] = [];
@@ -56,7 +57,7 @@ function mostrar(nova: Tela): void {
   jogo.dataset.tela = nova;
   mouse.apertado = false;
   (document.activeElement as HTMLElement | null)?.blur();
-  if (nova !== 'correndo' && nova !== 'caindo') { depositar(); mostrarSaldo(); }
+  if (nova !== 'correndo' && nova !== 'caindo' && nova !== 'abertura') { depositar(); mostrarSaldo(); }
 }
 
 /** Moedas da corrida vão para a carteira aos poucos: fechar a aba não perde quase nada. */
@@ -79,18 +80,30 @@ function trocarPartida(p: Partida): void {
   cena.reiniciar();
 }
 
+/** Do menu, a corrida começa com a gosma pegando o amigo. Nas outras vezes, na hora. */
 function correr(): void {
+  const daEsquina = tela === 'menu';
   depositar();
   trocarPartida(novaPartida());
   cena.vestir(progresso.personagem, progresso.arma);
   som.acordar();
   ultimoTexto.clear();
-  mostrar('correndo');
+  if (daEsquina) {
+    fimDaAbertura = cena.comecarAbertura();
+    som.pegar();
+    mostrar('abertura');
+  } else {
+    cena.semAbertura();
+    mostrar('correndo');
+  }
 }
+
+function pularAbertura(): void { if (naTela > 0.25) mostrar('correndo'); }
 
 function irParaMenu(): void {
   depositar();
   trocarPartida(novaPartida(1));
+  cena.irParaEsquina();
   mostrar('menu');
 }
 
@@ -199,6 +212,7 @@ function atirarEm(x: number, y: number, folga: number, soComAlvo = false): boole
 
 function comando(c: Comando): boolean {
   if (c === 'painel') { el('painel').hidden = !el('painel').hidden; return true; }
+  if (c === 'voar') { voar(); return tela === 'correndo'; }
   if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
   if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
@@ -208,10 +222,15 @@ function comando(c: Comando): boolean {
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
   if (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLInputElement) return false;
   if (tela === 'menu') correr();
+  else if (tela === 'abertura') pularAbertura();
   else if (tela === 'fim' && naTela > 0.4) correr();
   else if (tela === 'pausa') continuar();
   else if (tela === 'reviver') reviver();
   return true;
+}
+
+function voar(): void {
+  if (tela === 'correndo' && !partida.decolar(efeitos) && !partida.estado.voando) som.vazio();
 }
 
 // ---------- Tela e preferências ----------
@@ -267,15 +286,45 @@ function placar(d: number): void {
   escrever('distancia', `${num(d)} m`);
   escrever('moedas', num(p.moedas));
   const boss = p.fase === 'boss' && p.boss;
-  escrever('fase-nome', p.fase === 'comemorar' || p.fase === 'cartas' ? '' : `${NOMES[p.fase]}${p.volta ? ` ${p.volta + 1}` : ''}`);
+  escrever('fase-nome', e.voando ? 'No céu' : p.fase === 'comemorar' || p.fase === 'cartas' ? '' : `${NOMES[p.fase]}${p.volta ? ` ${p.volta + 1}` : ''}`);
   el('fase-barra').classList.toggle('vida', !!boss);
-  barraDaFase.style.transform = `scaleX(${boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
+  el('fase-barra').classList.toggle('bateria', e.voando);
+  barraDaFase.style.transform = `scaleX(${e.voando ? Math.max(0, p.bateria) : boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
   const a = p.arma;
   escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
   el('municao').classList.toggle('recarregando', p.recarga > 0);
-  barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.tempoDeRecarga : 1})`;
+  barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.recargaTotal : 1})`;
+  const v = e.voando, pronta = p.podeVoar;
+  const botao = el('veiculo').classList;
+  botao.toggle('pronta', pronta);
+  botao.toggle('voando', v);
+  botao.toggle('fraca', v && p.bateria < 0.22);
+  el('veiculo-carga').style.transform = `scaleY(${Math.max(0, p.bateria)})`;
+  jogo.classList.toggle('no-ceu', v);
+  mostrarOrdem(p.ordem());
   escrever('mao', p.mao.map((c) => `<span class="${c.raridade}${c.id === 'escudo' && e.escudos === 0 || c.id === 'coracao-extra' && e.extras === 0 ? ' gasta' : ''}">${icone(c.id)}</span>`).join(''), true);
   escrever('combo', p.combo > 1 ? `<b>${p.combo}×</b> moedas +${Math.round((p.bonus - 1) * 100)}%` : '', true);
+}
+
+const ORDENS = {
+  pule: ['Pule', 0, 'W', 'pular'], abaixe: ['Abaixe', 180, 'S', 'abaixar'], suba: ['Suba', 0, 'W', 'desviar'], desca: ['Desça', 180, 'S', 'desviar'],
+  esquerda: ['Desvie', -90, 'A', 'desviar'], direita: ['Desvie', 90, 'D', 'desviar'], desvie: ['Desvie', 90, 'A D', 'desviar'],
+} as const;
+/** Diz o que fazer, com a cor do golpe, e pisca na hora de agir. */
+function mostrarOrdem(o: Ordem | null): void {
+  const caixa = el('ordem');
+  caixa.classList.toggle('ativa', !!o);
+  if (!o) return;
+  const [texto, giroDaSeta, tecla, cor] = ORDENS[o.fazer];
+  if (ultimoTexto.get('ordem') !== o.fazer) {
+    ultimoTexto.set('ordem', o.fazer);
+    caixa.dataset.cor = cor;
+    el('ordem-texto').textContent = texto;
+    el('ordem-tecla').textContent = tecla;
+    el('ordem-seta').innerHTML = o.fazer === 'desvie' ? `<span style="rotate:-90deg">${icone('seta')}</span><span style="rotate:90deg">${icone('seta')}</span>` : `<span style="rotate:${giroDaSeta}deg">${icone('seta')}</span>`;
+  }
+  caixa.classList.toggle('ja', o.falta < 0.36);
+  el('ordem-tempo').style.transform = `scaleX(${Math.min(1, o.falta / o.aviso)})`;
 }
 
 let somDoAnuncio = 0;
@@ -292,7 +341,7 @@ function reagir(): void {
   for (const ev of eventos) {
     cena.evento(ev, partida.estado);
     if (ev === 'pulou') som.pular(); else if (ev === 'pousou') som.pousar(); else if (ev === 'deslizou') som.deslizar(); else if (ev === 'trocou') som.trocar();
-    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'escudo' || ev === 'renasceu') som.escudo(); else if (ev === 'morreu') som.morrer();
+    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo' || ev === 'renasceu') som.escudo(); else if (ev === 'morreu') som.morrer();
   }
   for (const f of efeitos) {
     cena.efeito(f);
@@ -303,6 +352,10 @@ function reagir(): void {
         else if (f.fase === 'horda') anunciar('Horda', 'Atire antes que eles ataquem');
         else anunciar('Boss', 'Derrote-o para ter cartas melhores');
         break;
+      case 'decolou': som.decolar(); anunciar('Voando!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
+      case 'caiu': som.cair(); anunciar('Moto perdida', 'Continue correndo'); break;
+      case 'bateria-acabou': som.semBateria(); anunciar('Sem bateria', 'De volta à rua'); break;
+      case 'veiculo-pronto': som.veiculoPronto(); break;
       case 'aviso': som.avisar(f.ataque); break;
       case 'disparo': som.atirar(partida.arma.area > 0); break;
       case 'vazio': if (mouseNovo) som.vazio(); break;
@@ -351,6 +404,7 @@ function quadro(agora: number): void {
   }
   if (eventos.length || efeitos.length) reagir();
   if (tela === 'correndo' && partida.fase === 'cartas') oferecerCartas();
+  if (tela === 'abertura' && naTela >= fimDaAbertura) mostrar('correndo');
   if (tela === 'caindo' && naTela > 0.85) perguntar();
   if (tela === 'reviver') {
     const k = Math.min(1, naTela / AJUSTES.reviver.segundosParaDecidir);
@@ -360,7 +414,7 @@ function quadro(agora: number): void {
   }
 
   const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver';
-  const vitrine = tela === 'menu' || (tela === 'loja' && voltarPara === 'menu');
+  const vitrine = tela === 'menu' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu');
   const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
   const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
   cena.desenhar(partida, x, y, d, parado ? 0 : dt, e.vivo && tela === 'correndo', vitrine);
@@ -396,6 +450,7 @@ const toques = ouvirToque(jogo, {
 window.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') { mouse.x = ev.clientX; mouse.y = ev.clientY; } });
 jogo.addEventListener('pointerdown', (ev) => {
   som.acordar();
+  if (tela === 'abertura') { pularAbertura(); return; }
   if (ev.pointerType !== 'mouse' || ev.button !== 0 || tela !== 'correndo' || (ev.target as HTMLElement).closest('button')) return;
   ev.preventDefault();
   mouse.x = ev.clientX; mouse.y = ev.clientY;
@@ -410,6 +465,9 @@ clicar('de-novo', () => { if (naTela > 0.4) correr(); });
 clicar('continuar', continuar);
 clicar('recomecar', correr);
 clicar('pausar', pausar);
+clicar('veiculo', voar);
+el('veiculo-icone').innerHTML = icone('moto');
+el('veiculo').setAttribute('aria-label', 'Chamar a moto voadora');
 clicar('reviver', reviver);
 clicar('desistir', terminar);
 clicar('abrir-loja', () => abrirLoja());
@@ -447,6 +505,8 @@ if (import.meta.env.MODE === 'teste') {
     /** Começa uma partida escolhida; o robô joga até `parar` devolver true, num instante. */
     ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true) {
       correr();
+      cena.semAbertura();
+      mostrar('correndo');
       partida = novaPartida(seed);
       const r = new JogadorRobo(pontaria);
       const ev: Evento[] = [], ef: Efeito[] = [];

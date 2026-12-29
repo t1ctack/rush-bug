@@ -86,7 +86,24 @@ export const AJUSTES = {
     comemorar: 2,
   },
 
-  protecao: { escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
+  /** Veículo voador: 3 faixas por 3 alturas, bem acima da rua. Bater só derruba, não mata. */
+  voo: {
+    altitude: 13,
+    alturaDoNivel: 2.3,
+    tempoDeNivel: 0.16,
+    subida: 18,
+    corpo: 1.3,
+    /** Segundos de bateria no ar. */
+    duracao: 15,
+    /** Segundos para carregar do zero. Cada inimigo derrubado adianta um pouco. */
+    recarga: 75,
+    porInimigo: 0.05,
+    cargaInicial: 0.5,
+    /** Tempo entre um obstáculo do céu e o próximo. */
+    respiro: 1.35,
+  },
+
+  protecao: { voo: 1.3, pouso: 2.4, escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
   reviver: { segundosParaDecidir: 6, limparAteMetros: 75 },
   combo: { duracao: 5, bonusPorPasso: 0.1, bonusMaximo: 1 },
 } as const;

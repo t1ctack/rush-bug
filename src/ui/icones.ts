@@ -1,8 +1,10 @@
 import type { IdArma } from '../config/armas';
 import type { IdCarta } from '../config/cartas';
 
-/** Desenhos de 11 pontos de largura. '#' usa a cor do texto e '+' uma versão clara. */
-const DESENHOS: Record<IdArma | IdCarta | 'moeda' | 'coracao', string[]> = {
+/** Desenhos em pontos, um caractere por ponto. '#' usa a cor do texto e '+' uma versão clara. */
+const DESENHOS: Record<IdArma | IdCarta | 'moeda' | 'coracao' | 'moto' | 'seta', string[]> = {
+  seta: ['.....#.....', '....###....', '...#####...', '..#######..', '.#########.', '###########', '...#####...', '...#####...', '...#####...', '...#####...', '...#####...'],
+  moto: ['................', '..........###...', '...##....##.....', '..#####.####....', '.############+..', '###++++#######+#', '################', '.####.####.####.', '..++........++..', '.++++......++++.'],
   moeda: ['...#####...', '..#+++++#..', '.#++###++#.', '#++#+++#++#', '#++#++++++#', '#++#++++++#', '#++#+++#++#', '.#++###++#.', '..#+++++#..', '...#####...'],
   coracao: ['..##...##..', '.####.####.', '##++#######', '#++########', '#+#########', '###########', '.#########.', '..#######..', '...#####...', '....###....', '.....#.....'],
   pistola: ['...........', '.##########', '.#++++++++#', '.##########', '..####.....', '..###.#....', '.####......', '.###.......', '.###.......', '...........'],
@@ -19,5 +21,5 @@ const DESENHOS: Record<IdArma | IdCarta | 'moeda' | 'coracao', string[]> = {
 export function icone(id: keyof typeof DESENHOS): string {
   const linhas = DESENHOS[id];
   const pontos = (c: string) => linhas.flatMap((l, y) => [...l].map((p, x) => (p === c ? `M${x} ${y}h1v1h-1z` : ''))).join('');
-  return `<svg class="ic" viewBox="0 0 11 ${linhas.length}" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="${pontos('#')}"/><path fill="var(--luz, #fff)" d="${pontos('+')}"/></svg>`;
+  return `<svg class="ic" viewBox="0 0 ${linhas[0]!.length} ${linhas.length}" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="${pontos('#')}"/><path fill="var(--luz, #fff)" d="${pontos('+')}"/></svg>`;
 }

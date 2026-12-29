@@ -20,7 +20,7 @@ export const CARTAS: readonly Carta[] = [
   { id: 'tiro-duplo', nome: 'Tiro Duplo', historia: 'O sistema executa a linha do disparo duas vezes.',
     forca: { comum: 0.4, rara: 0.65, lendaria: 1 }, porNivel: 0.06, efeito: (f) => `Cada tiro sai com outro de ${pct(f)} do dano.` },
   { id: 'recarga-rapida', nome: 'Recarga Rápida', historia: 'Um atalho na memória pula parte da espera.',
-    forca: { comum: 0.2, rara: 0.32, lendaria: 0.45 }, porNivel: 0.03, efeito: (f) => `Recarrega ${pct(f)} mais rápido.` },
+    forca: { comum: 0.2, rara: 0.32, lendaria: 0.45 }, porNivel: 0.03, efeito: (f) => `A arma esfria ${pct(f)} mais rápido.` },
   { id: 'escudo', nome: 'Escudo', historia: 'Uma cópia de segurança recebe o golpe no seu lugar.',
     forca: { comum: 40, rara: 30, lendaria: 20 }, porNivel: -2, efeito: (f) => `Aguenta uma batida e volta depois de ${seg(f)}.` },
   { id: 'ima', nome: 'Ímã de Moedas', historia: 'Moedas perdidas passam a apontar para você.',
@@ -37,7 +37,7 @@ export const RARIDADES: Record<Raridade, string> = { comum: 'Comum', rara: 'Rara
 export const SORTE = { rara: 0.24, lendaria: 0.06, bonusPorMatar: 0.75 } as const;
 
 export const NIVEL_MAXIMO_CARTA = 5;
-export const precoDaCarta = (nivel: number) => [0, 100, 200, 350, 550][nivel] ?? 0;
+export const precoDaCarta = (nivel: number) => [0, 500, 1200, 2600, 5000][nivel] ?? 0;
 
 export const cartaPorId = (id: IdCarta) => CARTAS.find((c) => c.id === id)!;
 export const forcaDa = (id: IdCarta, raridade: Raridade, nivel: number) => {

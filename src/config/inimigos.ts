@@ -18,7 +18,7 @@ export const INIMIGOS: Record<TipoInimigo, FichaInimigo> = {
   monitor: { vida: 3.5, moedas: 5, raio: 1.3, permanencia: 13 },
 };
 
-export const BOSS = { vida: 22, moedasAoMatar: 45, moedasAoSobreviver: 12, raio: 3.2 };
+export const BOSS = { vida: 19, moedasAoMatar: 45, moedasAoSobreviver: 12, raio: 3.2 };
 
 /** Tudo que fica mais difícil a cada volta do ciclo (volta 0 é a primeira). */
 export function dificuldade(volta: number) {
@@ -26,7 +26,7 @@ export function dificuldade(volta: number) {
   const entre = (a: number, b: number) => a + (b - a) * t;
   return {
     vida: 1 + volta * 0.3,
-    vidaDoBoss: 1 + volta * 0.5,
+    vidaDoBoss: 1 + volta * 0.38,
     /** Aviso antes de cada ataque. Encolhe, mas nunca some. */
     aviso: entre(1.05, 0.68),
     entreAtaques: entre(1.15, 0.5),

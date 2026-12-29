@@ -16,6 +16,8 @@ Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
 2. **Horda:** pista mais livre e muitos inimigos voando e atacando.
 3. **Boss:** derrotar ou sobreviver até ele fugir. Depois, escolher 1 de 3 cartas. Matar o boss aumenta em 75% a chance de sair carta melhor.
 
+A qualquer momento das duas primeiras fases, com a bateria cheia, dá para chamar a **moto voadora**: um voo curto entre os prédios, com três faixas e três alturas. Bater no céu só derruba a moto.
+
 Entre as corridas, as moedas compram e melhoram armas, power-ups e corações.
 
 ## Como rodar
@@ -39,6 +41,7 @@ npm run build:unico  # o jogo inteiro num arquivo HTML só
 | Deslizar | S, ou seta para baixo | deslizar para baixo |
 | Atirar | mirar com o mouse e clicar | tocar no inimigo |
 | Recarregar | R | sozinho, ao esvaziar |
+| Chamar a moto | E | ícone da moto |
 | Pausar | Esc ou P | botão de pausa |
 | Painel de desempenho | F | |
 

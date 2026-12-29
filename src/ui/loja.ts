@@ -47,8 +47,8 @@ export class Loja {
       const agora = armaNoNivel(a.id, Math.max(1, nivel)), depois = tem && !maximo ? armaNoNivel(a.id, nivel + 1) : null;
       const linha = (nome: string, x: number, y: number | undefined, un = '') => `<div><dt>${nome}</dt><dd>${n(x)}${un}${y !== undefined && n(y) !== n(x) ? ` <em>${n(y)}${un}</em>` : ''}</dd></div>`;
       return `<article class="${p.arma === a.id ? 'equipada' : ''}"><div class="desenho">${icone(a.id)}</div><div class="texto"><h3>${a.nome}</h3>${tem ? niveis(nivel, NIVEL_MAXIMO) : ''}<p>${a.descricao}</p>
-        <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Recarga', agora.recarga, depois?.recarga, ' s')}</dl></div>
-        <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}</div></article>`;
+        <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Cooldown', agora.resfriamento, depois?.resfriamento, ' s')}</dl></div>
+        <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(a.id, nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}</div></article>`;
     }).join('');
   }
 

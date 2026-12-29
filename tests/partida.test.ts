@@ -28,7 +28,9 @@ function jogar(seed: number, voltas: number, robo = new JogadorRobo(), equipamen
 
 describe('ciclo', () => {
   it('repete obstáculos, horda e boss, e o primeiro boss chega perto de 1 minuto', () => {
-    const r = jogar(3, 2);
+    const robo = new JogadorRobo();
+    robo.voa = false;
+    const r = jogar(3, 2, robo);
     expect(r.fases.slice(0, 6)).toEqual(['obstaculos', 'horda', 'boss', 'obstaculos', 'horda', 'boss']);
     expect(r.chegadaDoBoss).toBeGreaterThan(50);
     expect(r.chegadaDoBoss).toBeLessThan(65);
@@ -52,7 +54,9 @@ describe('tiro', () => {
     for (let i = 0; i < 400 && p.recarga === 0; i++) { if (p.atirar(null, { x: 0, y: 0, z: 1 }, ef)) saiu++; p.avancar(ev, ef); }
     expect(saiu).toBe(p.arma.pente);
     expect(p.atirar(null, { x: 0, y: 0, z: 1 }, ef)).toBe(false);
-    for (let i = 0; i < 160; i++) p.avancar(ev, ef);
+    const parada = p.recarga;
+    expect(parada).toBeCloseTo(p.arma.resfriamento, 1);
+    for (let i = 0; i < parada * 120 + 2; i++) { p.estado.protegido = 1; p.avancar(ev, ef); }
     expect(p.balas).toBe(p.arma.pente);
   });
 });
@@ -91,5 +95,72 @@ describe('reviver', () => {
       expect(p.estado.vivo).toBe(true);
     }
     expect(precos).toEqual([1, 2, 4]);
+  });
+});
+
+describe('veículo', () => {
+  const pronto = (seed = 2) => { const p = new Partida(seed, basico); p.bateria = 1; return p; };
+
+  it('só sai com a bateria cheia, voa até ela acabar e pousa vivo', () => {
+    const p = new Partida(2, basico), ev: Evento[] = [], ef: Efeito[] = [];
+    expect(p.decolar(ef)).toBe(false);
+    p.bateria = 1;
+    expect(p.decolar(ef)).toBe(true);
+    p.pista.ceu = [];
+    const inicio = p.estado.tempo;
+    while (p.estado.voando) { p.estado.protegido = 1; p.avancar(ev, ef); }
+    expect(p.estado.tempo - inicio).toBeCloseTo(AJUSTES.voo.duracao, 0);
+    expect(p.bateria).toBeLessThan(0.05);
+    for (let i = 0; i < 180; i++) p.avancar(ev, ef);
+    expect(p.estado.vivo).toBe(true);
+    expect(p.estado.y).toBe(p.estado.piso);
+  });
+
+  it('bater no céu derruba o veículo, mas não mata nem gasta escudo', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const p = pronto(seed), ev: Evento[] = [], ef: Efeito[] = [];
+      p.estado.escudos = 1;
+      p.decolar(ef);
+      while (p.estado.voando) p.avancar(ev, ef);
+      expect(p.estado.vivo).toBe(true);
+      expect(p.estado.escudos).toBe(1);
+      const fim = p.estado.tempo + 2.3;
+      while (p.estado.tempo < fim) p.avancar(ev, ef);
+      expect(p.estado.vivo, `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('o relógio da fase para durante o voo', () => {
+    const p = pronto(), ev: Evento[] = [], ef: Efeito[] = [];
+    p.decolar(ef);
+    const antes = p.andamento;
+    for (let i = 0; i < 600; i++) { p.estado.protegido = 1; p.avancar(ev, ef); }
+    expect(p.andamento).toBeCloseTo(antes, 2);
+  });
+
+  it('o robô quase sempre voa a bateria inteira', () => {
+    let voos = 0, quedas = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      const p = pronto(seed), robo = new JogadorRobo(), ev: Evento[] = [], ef: Efeito[] = [];
+      while (p.estado.vivo && p.estado.tempo < 17) { robo.jogar(p, ev, ef); p.avancar(ev, ef); quedas += ef.filter((f) => f.tipo === 'caiu').length; ev.length = ef.length = 0; }
+      voos += robo.voos;
+    }
+    expect(voos).toBe(25);
+    expect(quedas).toBeLessThanOrEqual(1);
+  }, 120_000);
+});
+
+describe('aviso do que fazer', () => {
+  it('manda pular o rasteiro, abaixar no alto e ir para a faixa livre', () => {
+    const p = new Partida(1, basico);
+    const em = (tipo: 'baixo' | 'alto' | 'golpe', faixas: [boolean, boolean, boolean]) => {
+      p.ataques = [{ tipo, dono: 1, inicio: 0, origem: { x: 0, y: 0, z: 20 }, nivel: null, de: 1, ate: 1.2, faixas, y0: 0, y1: 1, cancelado: false }];
+      return p.ordem()?.fazer;
+    };
+    expect(em('baixo', [true, true, true])).toBe('pule');
+    expect(em('alto', [true, true, true])).toBe('abaixe');
+    expect(em('golpe', [false, true, true])).toBe('esquerda');
+    expect(em('golpe', [true, true, false])).toBe('direita');
+    expect(em('golpe', [true, false, true])).toBeUndefined();
   });
 });

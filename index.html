@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rush Bug</title>
-<meta name="claude:search" content="Rush Bug, protótipo jogável: corrida infinita 3D em três faixas com tiro e roguelike, numa cidade de videogame que se desfaz. O jogador desvia, sobe em plataformas, atira em inimigos voadores, enfrenta bosses, escolhe cartas e melhora armas na loja. Teclado e mouse ou toque, em pé ou deitado. Endless runner shooter, 3D browser game prototype.">
+<meta name="claude:search" content="Rush Bug, protótipo jogável: corrida infinita 3D em três faixas com tiro e roguelike, numa cidade de videogame que se desfaz. O jogador desvia, sobe em plataformas, voa numa moto, atira em inimigos voadores, enfrenta bosses, escolhe cartas e melhora armas na loja. Teclado e mouse ou toque, em pé ou deitado. Endless runner shooter, 3D browser game prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b1f5e">
 </head>
@@ -25,7 +25,9 @@
     <button id="pausar" type="button" aria-label="Pausar"><i></i><i></i></button>
   </div>
   <div id="combo" aria-hidden="true"></div>
-  <div id="municao" aria-hidden="true"><span id="balas"></span><span class="barra"><i></i></span></div>
+  <div id="municao" aria-hidden="true"><span id="esfria">Esfriando</span><span id="balas"></span><span class="barra"><i></i></span></div>
+  <div id="ordem" aria-hidden="true"><span id="ordem-seta"></span><strong id="ordem-texto"></strong><kbd id="ordem-tecla"></kbd><i id="ordem-tempo"></i></div>
+  <button id="veiculo" type="button"><i id="veiculo-carga"></i><span id="veiculo-icone"></span><kbd>E</kbd></button>
   <div id="anuncio" role="status"></div>
 
   <div class="carteira" id="carteira">
@@ -51,10 +53,10 @@
         <div><dt><kbd>W</kbd></dt><dd>pular</dd></div>
         <div><dt><kbd>S</kbd></dt><dd>deslizar</dd></div>
         <div><dt><kbd>Clique</kbd></dt><dd>atirar</dd></div>
-        <div><dt><kbd>R</kbd></dt><dd>recarregar</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>voar</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>pausar</dd></div>
       </dl>
-      <p class="gestos">Deslize o dedo para se mover. Toque nos inimigos para atirar.</p>
+      <p class="gestos">Deslize o dedo para se mover. Toque nos inimigos para atirar e no ícone da moto para voar.</p>
     </div>
   </section>
 

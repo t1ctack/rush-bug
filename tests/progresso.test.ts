@@ -18,13 +18,14 @@ describe('progresso', () => {
 
   it('comprar desconta uma vez só e equipa a arma nova', () => {
     const p = progressoInicial();
+    p.moedas = 3000;
+    expect(comprarArma(p, 'rajada')).toBe(true);
+    expect(p.moedas).toBe(200);
+    expect(p.arma).toBe('rajada');
     p.moedas = 1000;
     expect(comprarArma(p, 'rajada')).toBe(true);
-    expect(p.moedas).toBe(550);
-    expect(p.arma).toBe('rajada');
-    expect(comprarArma(p, 'rajada')).toBe(true);
     expect(p.armas.rajada).toBe(2);
-    expect(p.moedas).toBe(430);
+    expect(p.moedas).toBe(100);
   });
 
   it('nunca passa do nível máximo nem fica negativo', () => {

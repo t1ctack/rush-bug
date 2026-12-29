@@ -14,6 +14,14 @@ export interface Obstaculo {
 }
 
 export type Modo = 'obstaculos' | 'horda' | 'boss';
+/** Obstáculo do céu: quais faixas e quais alturas ele ocupa. */
+export interface ObstaculoDoCeu {
+  tipo: 'outdoor' | 'onibus' | 'ponte' | 'torre';
+  inicio: number;
+  fim: number;
+  faixas: [boolean, boolean, boolean];
+  niveis: [boolean, boolean, boolean];
+}
 export interface Moeda { s: number; x: number; y: number; pega: boolean }
 
 /** 'subida' é uma rampa com plataformas; 'degrau' é uma plataforma sem rampa. */
@@ -59,6 +67,9 @@ const INDICES = [0, 1, 2] as const;
 export class Pista {
   readonly obstaculos: Obstaculo[] = [];
   readonly moedas: Moeda[] = [];
+  /** Só existe durante um voo. */
+  ceu: ObstaculoDoCeu[] = [];
+  private voos = 0;
   /** Vale para as próximas linhas criadas. Na horda e no boss a pista fica mais folgada. */
   modo: Modo = 'obstaculos';
   private readonly r: Aleatorio;
@@ -116,6 +127,39 @@ export class Pista {
     }
     // Reserva: uma linha vazia é sempre justa.
     this.aplicarSeJusta([null, null, null], [0, 0, 0], s);
+  }
+
+  /**
+   * Cria o trecho de céu de um voo. Entre uma linha e outra sempre dá tempo de ir de
+   * qualquer casa para qualquer outra, e sempre sobram pelo menos três casas livres.
+   */
+  criarCeu(de: number, ate: number): void {
+    const { voo, faixa } = AJUSTES;
+    const r = new Aleatorio(seedPara(this.seed, `ceu${this.voos++}`));
+    const uma = (i: number): [boolean, boolean, boolean] => [i === 0, i === 1, i === 2];
+    const menos = (i: number): [boolean, boolean, boolean] => [i !== 0, i !== 1, i !== 2];
+    const tudo = (): [boolean, boolean, boolean] => [true, true, true];
+    this.ceu = [];
+    let casa = [1, 1];
+    let anterior = de + velocidadeEm(de) * 1.2;
+    for (let s = de + velocidadeEm(de) * 2.3; s < ate;) {
+      const v = velocidadeEm(s), a = r.inteiro(0, 2), b = r.inteiro(0, 2), sorte = r.proximo();
+      const novos: ObstaculoDoCeu[] = [];
+      const por = (tipo: ObstaculoDoCeu['tipo'], comprimento: number, faixas: [boolean, boolean, boolean], niveis: [boolean, boolean, boolean]) => novos.push({ tipo, inicio: s, fim: s + comprimento, faixas, niveis });
+      if (sorte < 0.26) por('ponte', 2.6, tudo(), uma(b));
+      else if (sorte < 0.5) por('onibus', 7, menos(a), uma(b));
+      else if (sorte < 0.72) por('torre', 2.4, uma(a), tudo());
+      else if (sorte < 0.86) por('outdoor', 0.6, menos(a), menos(b));
+      else { por('torre', 2.4, uma(a), tudo()); por('onibus', 7, menos(a), uma(b)); }
+      this.ceu.push(...novos);
+
+      const livres: number[][] = [];
+      for (const f of INDICES) for (const n of INDICES) if (!novos.some((o) => o.faixas[f] && o.niveis[n])) livres.push([f, n]);
+      casa = r.escolher(livres);
+      for (let m = Math.max(anterior + 6, s - 11); m < s + 4; m += 1.7) this.porMoeda(m, (casa[0]! - 1) * faixa.largura, voo.altitude + casa[1]! * voo.alturaDoNivel + 0.7);
+      anterior = s;
+      s += v * voo.respiro * r.entre(0.9, 1.15);
+    }
   }
 
   /** Mantém a lista em ordem de distância: as plataformas passam da linha seguinte. */

@@ -85,6 +85,13 @@ export class Personagem {
   private inclina = 0; private abaixado = 0; private noAr = 0; private amassa = 0; private queda = 0; private tranco = 0; private mira = 0;
   private virado = 1;
   private relogio = 0;
+  private sentado = 0;
+  private conversa = 1;
+  private olha = 0;
+  /** Na esquina: de que lado está o poste, se está falando, assustado ou sendo puxado (0 a 1). */
+  cena: { lado: 1 | -1; fala: boolean; susto: number; pego: number } | null = null;
+  /** Inclinação lateral atual, para o veículo acompanhar. */
+  get inclinacao(): number { return this.inclina; }
 
   constructor() {
     this.bolha = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 2), new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.2, depthWrite: false, wireframe: true }));
@@ -148,23 +155,29 @@ export class Personagem {
     if (e.vivo && !parado) this.fase += dt * (7 + v * 0.36);
     this.virado = amortecer(this.virado, parado ? 1 : 0, 9, dt);
     this.abaixado = amortecer(this.abaixado, e.deslize > 0 ? 1 : 0, 26, dt);
-    this.noAr = amortecer(this.noAr, e.noChao ? 0 : 1, 20, dt);
+    this.sentado = amortecer(this.sentado, e.voando ? 1 : 0, 14, dt);
+    this.noAr = amortecer(this.noAr, e.noChao || e.voando ? 0 : 1, 20, dt);
     this.amassa = amortecer(this.amassa, 0, 13, dt);
     this.tranco = amortecer(this.tranco, 0, 4, dt);
     this.mira = Math.max(0, this.mira - dt * 3.4);
-    this.inclina = amortecer(this.inclina, limitar((e.faixa * 2.3 - x) * 0.32, -0.42, 0.42), 24, dt);
+    this.inclina = amortecer(this.inclina, parado ? 0 : limitar((e.faixa * 2.3 - x) * 0.32, -0.42, 0.42), 24, dt);
     this.queda = amortecer(this.queda, e.vivo ? 0 : 1, e.vivo ? 14 : 9, dt);
 
+    const k = this.cena;
+    this.conversa = amortecer(this.conversa, k && parado ? 1 - k.susto : 0, 11, dt);
+    this.olha = amortecer(this.olha, k ? k.lado * (0.24 + k.susto * 0.35) : -0.12, 9, dt);
+    this.mao.visible = !parado;
     const f = this.fase, a = this.abaixado, ar = this.noAr, m = this.virado, q = this.queda;
-    const corre = (1 - a) * (1 - ar) * (1 - m);
+    const v2 = this.sentado;
+    const corre = (1 - a) * (1 - ar) * (1 - m) * (1 - v2);
     const respira = Math.sin(this.relogio * 2.2) * m;
     const mirando = limitar(this.mira) * (1 - q);
 
     this.grupo.position.set(x, y, 0);
-    this.grupo.rotation.y = m * (Math.PI - 0.12);
+    this.grupo.rotation.y = m * (Math.PI + this.olha);
     this.corpo.visible = e.vivo ? e.protegido <= 0 || parado || Math.floor(e.protegido * 12) % 2 === 0 || e.protegido > 90 : true;
-    this.corpo.position.set(0, 0.655 * (1 - a) + 0.24 * a + Math.abs(Math.sin(f)) * 0.07 * corre + respira * 0.006 - this.amassa * 0.13 + q * 0.12, q * 0.8);
-    this.corpo.rotation.set(-0.17 * corre + a * 1.05 - ar * 0.1 + q * 1.75 - this.tranco * 0.5 * Math.cos(f), -this.inclina * 0.5, -this.inclina + this.tranco * Math.sin(f * 0.8) * 0.3);
+    this.corpo.position.set(0, 0.655 * (1 - a) + 0.24 * a + v2 * 0.07 + Math.abs(Math.sin(f)) * 0.07 * corre + respira * 0.006 - this.amassa * 0.13 + q * 0.12, q * 0.8);
+    this.corpo.rotation.set(-0.17 * corre - v2 * 0.3 + a * 1.05 - ar * 0.1 + q * 1.75 - this.tranco * 0.5 * Math.cos(f), -this.inclina * 0.5, -this.inclina + this.tranco * Math.sin(f * 0.8) * 0.3);
     const s = this.amassa * 0.18;
     this.corpo.scale.set(1.12 * (1 + s), 1.12 * (1 - s), 1.12 * (1 + s));
     this.tronco.rotation.set(-a * 0.35, Math.sin(f) * 0.16 * corre - mirando * 0.12, m * 0.05);
@@ -174,19 +187,59 @@ export class Personagem {
     this.pernas.forEach((p, i) => {
       const o = f + i * Math.PI;
       p.raiz.rotation.x = Math.sin(o) * 0.98 * corre + ar * (i ? 1.15 : -0.25) + a * (i ? 0.5 : 0.15) + q * (i ? 0.5 : -0.4);
-      p.raiz.rotation.z = (i ? 1 : -1) * m * 0.11;
-      p.dobra.rotation.x = -(0.35 + Math.max(0, Math.cos(o + 2.6)) * 1.5) * corre - ar * (i ? 1.5 : 0.9) - a * (i ? 0.75 : 0.1);
+      p.raiz.rotation.x += v2 * 1.35;
+      p.raiz.rotation.z = (i ? 1 : -1) * (m * 0.11 + v2 * 0.34);
+      p.dobra.rotation.x = -(0.35 + Math.max(0, Math.cos(o + 2.6)) * 1.5) * corre - ar * (i ? 1.5 : 0.9) - a * (i ? 0.75 : 0.1) - v2 * 1.55;
     });
     this.bracos.forEach((b, i) => {
       const passo = Math.sin(f + (i ? 0 : Math.PI)), lado = i ? 1 : -1;
-      let rx = passo * 0.95 * corre + ar * 0.5 - a * (i ? 0.9 : -0.3) + q * 1.6 + m * (i ? 0.55 : -0.1);
+      let rx = passo * 0.95 * corre + ar * 0.5 - a * (i ? 0.9 : -0.3) + q * 1.6 + m * (i ? 0.55 : -0.1) + v2 * 1.35;
       let rz = lado * (0.12 + ar * 0.85 + a * 0.35 + this.tranco * 1.1 + q * 0.5 + m * (i ? 0.1 : 0.42));
       let dobra = 1.45 * corre + ar * 0.5 + a * 0.4 + m * (i ? 1.25 : 0.95);
       if (i) { rx += (1.62 - this.corpo.rotation.x - rx) * mirando; rz += (-0.08 - rz) * mirando; dobra *= 1 - mirando; }
       b.raiz.rotation.set(rx, 0, rz);
       b.dobra.rotation.set(dobra, 0, i ? 0 : m * 1.1);
     });
+    if (k && m > 0.02) this.posarNaEsquina(k, m);
     this.bolha.visible = e.escudos > 0 && !parado;
     this.bolha.rotation.y = this.relogio;
+  }
+
+  /** Conversa encostado no poste; depois o susto e, para um dos dois, a gosma. */
+  private posarNaEsquina(k: NonNullable<Personagem['cena']>, m: number): void {
+    const c = this.conversa * m, t = this.relogio + (k.lado > 0 ? 0 : 1.7), l = k.lado;
+    // De frente para a câmera, o lado do poste é o contrário do lado do corpo.
+    const dentro = l > 0 ? 0 : 1, fora = 1 - dentro;
+    const fala = k.fala ? 1 : 0;
+    this.corpo.rotation.z += l * 0.13 * c;
+    this.corpo.position.x += l * 0.03 * c;
+    this.cabeca.rotation.y += Math.sin(t * 1.1) * 0.06 * c;
+    this.cabeca.rotation.x += (fala * Math.sin(t * 9) * 0.05 + (1 - fala) * Math.max(0, Math.sin(t * 2.3)) * 0.08) * c;
+    this.cabeca.rotation.z -= l * 0.1 * c;
+    const p = this.pernas, b = this.bracos;
+    // Uma perna cruzada na frente da outra
+    p[fora]!.raiz.rotation.z = (p[fora]!.raiz.rotation.z) * (1 - c) + ((fora ? -0.2 : 0.2) - l * 0.13) * c;
+    p[fora]!.raiz.rotation.x += 0.16 * c;
+    p[dentro]!.raiz.rotation.z = p[dentro]!.raiz.rotation.z * (1 - c) - l * 0.13 * c;
+    // Braço do poste dobrado; o outro gesticula quando fala
+    b[dentro]!.raiz.rotation.set(b[dentro]!.raiz.rotation.x * (1 - c) + 0.35 * c, 0, b[dentro]!.raiz.rotation.z * (1 - c) + (dentro ? 1 : -1) * 0.5 * c);
+    b[dentro]!.dobra.rotation.set(b[dentro]!.dobra.rotation.x * (1 - c) + 1.9 * c, 0, 0);
+    const gesto = fala * (0.5 + 0.5 * Math.sin(t * 5.2));
+    b[fora]!.raiz.rotation.set(b[fora]!.raiz.rotation.x * (1 - c) + (0.12 + fala * 0.45 + gesto * 0.25) * c, 0, b[fora]!.raiz.rotation.z * (1 - c) + (fora ? 1 : -1) * (0.16 + gesto * 0.22) * c);
+    b[fora]!.dobra.rotation.set(b[fora]!.dobra.rotation.x * (1 - c) + (0.3 + fala * 1.15 + gesto * 0.4) * c, 0, 0);
+
+    const g = k.pego, s = k.susto * (1 - g) * m;
+    if (s > 0) {
+      // Salta para trás com os braços abertos
+      this.corpo.position.y += Math.sin(Math.min(1, s) * Math.PI) * 0.1;
+      b.forEach((x, i) => { x.raiz.rotation.z += (i ? 1 : -1) * 0.75 * s; x.dobra.rotation.x = x.dobra.rotation.x * (1 - s) + 1.1 * s; });
+    }
+    if (g > 0) {
+      const luta = Math.sin(this.relogio * 26) * (1 - g * 0.5);
+      this.corpo.position.y -= g * g * 2.2;
+      this.corpo.rotation.z += luta * 0.12;
+      b.forEach((x, i) => { x.raiz.rotation.set(2.9 + luta * 0.25 * (i ? 1 : -1), 0, (i ? 1 : -1) * 0.35); x.dobra.rotation.set(0.35 + luta * 0.3, 0, 0); });
+      this.cabeca.rotation.x -= 0.3;
+    }
   }
 }

@@ -1,74 +1,102 @@
 import * as THREE from 'three';
 import { CORES } from './cores';
+import { GLSL_GOSMA } from './gosma';
 import { Copias, fixo, limitar } from './pecas';
 
-const ATRAS = 16;
+const ATRAS = 18;
 const FRENTE = 190;
-const PASSO = 11;
+/** Cada prédio ocupa um lote. De tantos em tantos lotes, uma rua cruza a nossa. */
+export const LOTE = 11;
+export const LOTES_POR_QUADRA = 7;
+/** Onde a calçada termina e as fachadas começam. */
+export const FACHADA = 8.7;
 
-const vertice = /* glsl */ `
-attribute vec4 aDados; // semente, corrupção, largura, altura
+const vertice = /* glsl */ `${GLSL_GOSMA}
+attribute vec4 aDados; // semente, corrupção, fundura, altura
 varying vec3 vLocal; varying vec3 vNormal2; flat varying vec4 vDados; varying float vNevoa;
 uniform float uTempo;
-float sorteio(float n){ return fract(sin(n * 91.345) * 47453.5453); }
 void main(){
   vec3 p = position;
   vLocal = vec3(p.x, p.y + .5, p.z);
   vNormal2 = normal; vDados = aDados;
   vec4 m = instanceMatrix * vec4(p, 1.);
-  // Corrupção: andares inteiros escorregam para o lado, em saltos.
-  float andar = floor(vLocal.y * 9. + .01);
-  float pulso = floor(uTempo * 9.);
-  float solto = step(1. - aDados.y * .75, sorteio(andar + aDados.x * 17. + pulso * .37));
-  m.x += solto * (sorteio(andar * 3.1 + pulso + aDados.x) - .5) * 5. * aDados.y;
+  // Corroído, o prédio amolece: entorta e escorre a partir do topo.
+  float c = aDados.y * aDados.y, h = vLocal.y;
+  m.x += (gRuido(vec2(h * 3. + aDados.x * 9., uTempo * .7)) - .5) * 3.2 * c * h;
+  m.y -= c * h * aDados.w * (.1 + .3 * gRuido(vec2(p.x * 2. + p.z * 3. + aDados.x * 30., uTempo * .25)));
   vec4 mv = modelViewMatrix * m;
   vNevoa = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
 
-const fragmento = /* glsl */ `
+const fragmento = /* glsl */ `${GLSL_GOSMA}
 varying vec3 vLocal; varying vec3 vNormal2; flat varying vec4 vDados; varying float vNevoa;
 uniform vec3 uBase; uniform vec3 uNevoa; uniform vec2 uFaixaNevoa; uniform float uTempo;
-float sorteio(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   float lado = abs(vNormal2.x) > .5 ? 1. : 0.;
-  vec3 cor = uBase * (.3 + .75 * vLocal.y) * (lado > .5 ? 1. : .72);
+  float sem = vDados.x;
+  float altura = vLocal.y * vDados.w;
+  vec2 metro = vec2((lado > .5 ? vLocal.z + .5 : vLocal.x + .5) * vDados.z, altura);
+  vec3 tom = mix(uBase, uBase * vec3(1.35, .95, 1.15), fract(sem * 5.7));
+  vec3 cor = tom * (.5 + .55 * vLocal.y) * (lado > .5 ? 1. : .72);
   if (vNormal2.y < .5) {
-    vec2 uv = vec2((lado > .5 ? vLocal.z : vLocal.x) + .5, vLocal.y);
-    vec2 grade = uv * vec2(floor(vDados.z / 1.5), floor(vDados.w / 1.9));
-    vec2 cel = floor(grade), f = fract(grade);
-    float janela = step(.2, f.x) * step(f.x, .8) * step(.3, f.y) * step(f.y, .76);
-    float r = sorteio(cel + vDados.x * 53.);
-    float acesa = step(.7, r);
-    vec3 luz = mix(vec3(1., .74, .42), vec3(.42, .78, 1.), step(.5, fract(vDados.x * 7.3)));
-    cor = mix(cor, mix(cor * .7, luz * (.45 + .6 * fract(r * 9.)), acesa), janela);
+    vec3 luz = mix(vec3(1., .74, .42), vec3(.42, .78, 1.), step(.5, fract(sem * 7.3)));
+    if (altura > 4.2) {
+      vec2 grade = vec2(metro.x / 1.55, (altura - 4.2) / 2.);
+      vec2 cel = floor(grade), f = fract(grade);
+      float janela = step(.2, f.x) * step(f.x, .8) * step(.28, f.y) * step(f.y, .76);
+      float r = gSorteio(cel + sem * 53.);
+      cor = mix(cor, mix(cor * .6, luz * (.45 + .6 * fract(r * 9.)), step(.68, r)), janela);
+      cor *= 1. - .35 * step(.93, f.y);
+    } else {
+      // Térreo: vitrine acesa, porta, toldo e letreiro
+      float loja = floor(metro.x / 3.6), fx = fract(metro.x / 3.6), s = gSorteio(vec2(loja, sem * 71.));
+      vec3 neon = s < .33 ? vec3(1., .32, .5) : s < .66 ? vec3(.2, .88, .93) : vec3(1., .77, .25);
+      float aberta = step(.22, gSorteio(vec2(loja + 9., sem * 31.)));
+      cor = uBase * .55;
+      float vidro = step(.07, fx) * step(fx, .93) * step(.45, altura) * step(altura, 2.5);
+      float porta = step(.62, fx) * step(fx, .84) * step(altura, 2.35);
+      vec3 dentro = mix(luz * vec3(.95, .9, .85), neon, .22) * (.5 + .4 * smoothstep(0., 2.5, altura)) * (.72 + .28 * step(.3, fract(metro.x * 1.9)));
+      cor = mix(cor, mix(uBase * .3, dentro, aberta), vidro);
+      cor = mix(cor, mix(uBase * .25, dentro * .62, aberta), porta);
+      cor = mix(cor, mix(neon * .75, vec3(.96, .94, 1.) * .8, step(.5, fract(metro.x * 1.4))), step(2.6, altura) * step(altura, 3.));
+      cor = mix(cor, neon * (.9 + .25 * aberta), step(3.25, altura) * step(altura, 3.75) * step(.16, fx) * step(fx, .84) * aberta);
+    }
+  } else cor = tom * .8;
+
+  if (vDados.y > .02) {
+    // Gosma: desce do alto em fios e sobe do chão, até cobrir tudo.
+    vec2 g = metro + sem * 40.;
+    float escorre = gBolhas(vec2(g.x * .62, g.y * .17 + uTempo * .16));
+    float mancha = gBolhas(g * .3 + vec2(0., uTempo * .05));
+    float cobre = vDados.y * 1.28 - .5 + escorre * .42 + mancha * .5 + (vLocal.y - .55) * .5 * (1. - vDados.y) - .3;
+    if (cobre > 0.) {
+      vec2 t = vec2(0., uTempo * .35);
+      float c = gBolhas(g * .9 + t);
+      vec2 inc = vec2(gBolhas((g + vec2(.2, 0.)) * .9 + t) - c, gBolhas((g + vec2(0., .2)) * .9 + t) - c) * 5.;
+      cor = gCor(g * .55, cobre * 1.1, c * .8, inc, uTempo);
+    }
   }
-  // Partes corrompidas perdem a textura e viram quadriculado de erro.
-  vec2 metro = vec2((abs(vNormal2.x) > .5 ? vLocal.z : vLocal.x) * vDados.z, vLocal.y * vDados.w);
-  float r1 = sorteio(floor(metro / vec2(2.6, 1.3)) + floor(uTempo * 4.) * .13 + vDados.x);
-  // A maior parte some no escuro; só uns poucos pedaços acendem a cor de erro.
-  cor = mix(cor, vec3(.035, .03, .11), step(1. - vDados.y * .62, r1));
-  float xadrez = mod(floor(metro.x / .65) + floor(metro.y / .65), 2.);
-  cor = mix(cor, mix(vec3(.035, .03, .11), vec3(.62, .13, .6), xadrez), step(1. - vDados.y * .13, r1));
   cor = mix(cor, uNevoa, smoothstep(uFaixaNevoa.x, uFaixaNevoa.y, vNevoa));
   gl_FragColor = vec4(cor, 1.);
   #include <colorspace_fragment>
 }`;
 
-/** Prédios dos dois lados. Perto do jogador e atrás dele, o sistema os apaga. */
+/** Duas fileiras de prédios de cada lado, encostadas na calçada. */
 export class Cidade {
   readonly grupo = new THREE.Group();
   private readonly predios: Copias;
   private readonly dados: THREE.InstancedBufferAttribute;
   private readonly material: THREE.ShaderMaterial;
 
-  constructor(nevoa: THREE.Color, faixaNevoa: THREE.Vector2) {
-    const g = new THREE.BoxGeometry(1, 1, 1, 1, 9, 1);
-    const maximo = Math.ceil((ATRAS + FRENTE) / PASSO + 2) * 4;
+  constructor(nevoa: THREE.Color, faixaNevoa: THREE.Vector2, celular: boolean) {
+    const g = new THREE.BoxGeometry(1, 1, 1, 2, 10, 3);
+    const maximo = Math.ceil((ATRAS + FRENTE) / LOTE + 2) * 4;
     this.dados = new THREE.InstancedBufferAttribute(new Float32Array(maximo * 4), 4);
     this.dados.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aDados', this.dados);
     this.material = new THREE.ShaderMaterial({
+      defines: celular ? { LEVE: 1 } : {},
       vertexShader: vertice, fragmentShader: fragmento,
       uniforms: {
         uTempo: { value: 0 }, uBase: { value: new THREE.Color(CORES.predio) },
@@ -79,27 +107,26 @@ export class Cidade {
     this.grupo.add(this.predios.malha);
   }
 
-  atualizar(distancia: number, tempo: number, calmo: boolean): void {
-    this.material.uniforms.uTempo!.value = calmo ? 0 : tempo;
+  atualizar(distancia: number, tempo: number): void {
+    this.material.uniforms.uTempo!.value = tempo;
     this.predios.comecar();
-    const primeiro = Math.floor((distancia - ATRAS) / PASSO);
-    const ultimo = Math.floor((distancia + FRENTE) / PASSO);
+    const primeiro = Math.floor((distancia - ATRAS) / LOTE);
+    const ultimo = Math.floor((distancia + FRENTE) / LOTE);
     for (let i = primeiro; i <= ultimo; i++) {
+      const cruzamento = ((i % LOTES_POR_QUADRA) + LOTES_POR_QUADRA) % LOTES_POR_QUADRA === 0;
       for (let k = 0; k < 4; k++) {
-        const lado = k % 2 ? 1 : -1;
-        const fundo = k > 1;
+        const lado = k % 2 ? 1 : -1, fundo = k > 1;
+        if (cruzamento && !fundo) continue;
         const a = fixo(i, k), b = fixo(i, k + 10), c = fixo(i, k + 20);
-        const s = i * PASSO + a * 3;
-        const larg = fundo ? 12 + a * 8 : 6 + a * 4;
-        const alt = fundo ? 26 + b * b * 46 : 7 + b * 17;
-        const prof = 7 + c * 3.4;
-        const falta = s - distancia;
-        // De 26 m à frente até passar pelo jogador, o prédio vai se perdendo.
-        const some = limitar((10 - falta) / 24);
-        const corrupcao = Math.max(fixo(i, k + 30) > 0.86 ? 0.3 : 0, limitar((34 - falta) / 40)) * (fundo ? 0.5 : 1);
-        const x = lado * ((fundo ? 27 : 11.5) + larg / 2 + c * 3);
-        const y = alt / 2 - 7 - some * some * alt * (fundo ? 0.25 : 0.9);
-        const n = this.predios.por(x, y, -falta, larg, alt, prof);
+        const falta = (i + 0.5) * LOTE - distancia;
+        const larg = fundo ? 13 + a * 7 : 9 + a * 3;
+        const alt = fundo ? 28 + b * b * 46 : 10 + b * 15;
+        const prof = fundo ? LOTE * 0.86 : LOTE - 0.12;
+        // A gosma já aparece em manchas lá na frente e toma o prédio quando o jogador passa.
+        const mancha = fixo(i, k + 30) > 0.62 ? 0.26 + fixo(i, k + 40) * 0.24 : 0.06;
+        const corrupcao = Math.max(mancha, limitar((13 - falta) / 24)) * (fundo ? 0.62 : 1);
+        const x = lado * ((fundo ? 25 + c * 4 : FACHADA + c * 0.5) + larg / 2);
+        const n = this.predios.por(x, alt / 2 - 0.05, -falta, larg, alt, prof);
         if (n >= 0) this.dados.setXYZW(n, a + k * 0.21, corrupcao, prof, alt);
       }
     }
