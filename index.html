@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Rush Bug</title>
+<meta name="claude:search" content="Rush Bug, protótipo da Etapa 1: corrida infinita 3D em três faixas por uma cidade de videogame que se desfaz. O jogador troca de faixa, pula e desliza por obstáculos cada vez mais rápido, no teclado ou deslizando o dedo, em pé ou deitado. Endless runner, 3D browser game prototype.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1f5e">
+</head>
+<body>
+<div id="jogo" data-tela="menu">
+  <canvas id="tela" aria-label="Corrida em 3D"></canvas>
+
+  <div class="placar">
+    <span id="distancia">0 m</span>
+    <button id="pausar" type="button" aria-label="Pausar"><i></i><i></i></button>
+  </div>
+
+  <section class="painel menu" aria-labelledby="titulo">
+    <h1 id="titulo">Rush<br> Bug</h1>
+    <p class="frase">Corra, evolua e sobreviva. Ou você será deletado!</p>
+    <div class="posicao" role="group" aria-label="Como você quer segurar o celular">
+      <button type="button" data-posicao="em-pe"><i class="em-pe"></i>Em pé</button>
+      <button type="button" data-posicao="deitado"><i class="deitado"></i>Deitado</button>
+    </div>
+    <button id="correr" class="principal" type="button">Correr</button>
+    <dl class="teclas">
+      <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>trocar de faixa</dd></div>
+      <div><dt><kbd>W</kbd></dt><dd>pular</dd></div>
+      <div><dt><kbd>S</kbd></dt><dd>deslizar</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>pausar</dd></div>
+    </dl>
+    <p class="gestos">Deslize o dedo para os lados, para cima e para baixo.</p>
+  </section>
+
+  <section class="painel centro pausa" aria-label="Pausa">
+    <h2>Pausado</h2>
+    <button id="continuar" class="principal" type="button">Continuar</button>
+    <button id="recomecar" class="segundo" type="button">Recomeçar</button>
+    <label><input type="checkbox" data-calmo id="calmo"> Menos tremor e glitch</label>
+  </section>
+
+  <section class="painel centro fim" aria-label="Fim da corrida">
+    <h2>Você foi deletado</h2>
+    <p id="fim-distancia">0 m</p>
+    <p id="fim-causa"></p>
+    <button id="de-novo" class="principal" type="button">Correr de novo</button>
+    <p class="dica">ou aperte Espaço</p>
+  </section>
+
+  <output id="painel" hidden></output>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

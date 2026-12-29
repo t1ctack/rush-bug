@@ -1,0 +1,168 @@
+import { AJUSTES } from '../config/ajustes';
+import { Pista, type Faixa, type Obstaculo } from './pista';
+import { misturar, progresso, velocidadeEm } from './velocidade';
+
+export type Acao = 'esquerda' | 'direita' | 'pular' | 'abaixar';
+export type Evento = 'trocou' | 'borda' | 'pulou' | 'pousou' | 'deslizou' | 'tropecou' | 'raspou' | 'morreu';
+export type Causa = 'batida' | 'alcancado';
+
+/** Só dados: dá para copiar, testar e simular sem abrir o jogo. */
+export interface Estado {
+  tempo: number;
+  distancia: number;
+  faixa: Faixa;
+  x: number;
+  y: number;
+  vy: number;
+  noChao: boolean;
+  deslize: number;
+  memoriaDoPulo: number;
+  deslizarAoPousar: boolean;
+  tropeco: number;
+  vivo: boolean;
+  causa: Causa | null;
+  /** Primeiro obstáculo que ainda importa (evita percorrer a pista toda). */
+  indice: number;
+}
+
+export const DT = 1 / AJUSTES.passosPorSegundo;
+
+export function estadoInicial(): Estado {
+  return {
+    tempo: 0, distancia: 0, faixa: 0, x: 0, y: 0, vy: 0, noChao: true, deslize: 0, memoriaDoPulo: 0,
+    deslizarAoPousar: false, tropeco: 0, vivo: true, causa: null, indice: 0,
+  };
+}
+
+const xDaFaixa = (f: number) => f * AJUSTES.faixa.largura;
+const ALCANCE_LATERAL = AJUSTES.corpo.meiaLargura + AJUSTES.obstaculo.meiaLargura;
+
+function pular(e: Estado, eventos: Evento[]): void {
+  const { altura, duracaoNoInicio, duracaoNoMaximo } = AJUSTES.pulo;
+  e.vy = (4 * altura) / misturar(duracaoNoInicio, duracaoNoMaximo, progresso(e.distancia));
+  e.noChao = false;
+  e.deslize = 0;
+  e.memoriaDoPulo = 0;
+  e.deslizarAoPousar = false;
+  eventos.push('pulou');
+}
+
+function deslizar(e: Estado, eventos: Evento[]): void {
+  e.deslize = AJUSTES.deslize.duracao;
+  e.deslizarAoPousar = false;
+  eventos.push('deslizou');
+}
+
+/** Está embaixo de um obstáculo alto? Então não dá para levantar ainda. */
+function debaixoDeAlgo(e: Estado, pista: Pista): boolean {
+  const mz = AJUSTES.corpo.meiaProfundidade;
+  for (let i = e.indice; i < pista.obstaculos.length; i++) {
+    const o = pista.obstaculos[i]!;
+    if (o.inicio > e.distancia + mz) return false;
+    if (o.tipo === 'alto' && o.fim > e.distancia - mz && Math.abs(e.x - xDaFaixa(o.faixa)) < ALCANCE_LATERAL) return true;
+  }
+  return false;
+}
+
+export function agir(e: Estado, acao: Acao, pista: Pista, eventos: Evento[]): void {
+  if (!e.vivo) return;
+  switch (acao) {
+    case 'esquerda':
+    case 'direita': {
+      const nova = e.faixa + (acao === 'esquerda' ? -1 : 1);
+      if (nova < -1 || nova > 1) { eventos.push('borda'); return; }
+      e.faixa = nova as Faixa;
+      eventos.push('trocou');
+      return;
+    }
+    case 'pular':
+      if (e.noChao && !(e.deslize > 0 && debaixoDeAlgo(e, pista))) pular(e, eventos);
+      else e.memoriaDoPulo = AJUSTES.pulo.memoria;
+      return;
+    case 'abaixar':
+      e.memoriaDoPulo = 0;
+      if (e.noChao) deslizar(e, eventos);
+      else { e.vy = -AJUSTES.pulo.quedaRapida; e.deslizarAoPousar = true; }
+  }
+}
+
+function morrer(e: Estado, causa: Causa, eventos: Evento[]): void {
+  e.vivo = false;
+  e.causa = causa;
+  eventos.push('morreu');
+}
+
+function tropecar(e: Estado, o: Obstaculo, eventos: Evento[]): void {
+  const lado = Math.sign(e.x - xDaFaixa(o.faixa)) || 1;
+  e.faixa = Math.max(-1, Math.min(1, o.faixa + lado)) as Faixa;
+  if (e.tropeco > 0) { morrer(e, 'alcancado', eventos); return; }
+  e.tropeco = AJUSTES.tropeco.recuperacao;
+  eventos.push('tropecou');
+}
+
+export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT): void {
+  if (!e.vivo) return;
+  const { faixa, corpo, pulo, obstaculo, perdao } = AJUSTES;
+
+  e.tempo += dt;
+  e.tropeco = Math.max(0, e.tropeco - dt);
+  e.memoriaDoPulo = Math.max(0, e.memoriaDoPulo - dt);
+
+  const antes = e.distancia;
+  const xAntes = e.x;
+  e.distancia += velocidadeEm(e.distancia) * dt;
+
+  const alvo = xDaFaixa(e.faixa);
+  const maximo = (faixa.largura / faixa.tempoDeTroca) * dt;
+  const falta = alvo - e.x;
+  e.x = Math.abs(falta) <= maximo ? alvo : e.x + Math.sign(falta) * maximo;
+
+  if (!e.noChao) {
+    const duracao = misturar(pulo.duracaoNoInicio, pulo.duracaoNoMaximo, progresso(e.distancia));
+    e.vy -= ((8 * pulo.altura) / (duracao * duracao)) * dt;
+    e.y += e.vy * dt;
+    if (e.y <= 0) {
+      e.y = 0;
+      e.vy = 0;
+      e.noChao = true;
+      eventos.push('pousou');
+      if (e.deslizarAoPousar) deslizar(e, eventos);
+      else if (e.memoriaDoPulo > 0) pular(e, eventos);
+    }
+  } else if (e.deslize > 0) {
+    e.deslize -= dt;
+    if (e.deslize <= 0) e.deslize = debaixoDeAlgo(e, pista) ? dt : 0;
+    if (e.memoriaDoPulo > 0 && !debaixoDeAlgo(e, pista)) pular(e, eventos);
+  }
+
+  // Colisões
+  const mz = corpo.meiaProfundidade;
+  const lista = pista.obstaculos;
+  while (e.indice < lista.length && lista[e.indice]!.inicio + obstaculo.longo.maximo + 2 < e.distancia) e.indice++;
+
+  const topo = e.y + (e.deslize > 0 ? corpo.alturaDeslizando : corpo.alturaEmPe);
+  for (let i = e.indice; i < lista.length; i++) {
+    const o = lista[i]!;
+    if (o.inicio >= e.distancia + mz) break;
+    if (o.fim <= antes - mz) continue;
+
+    const centro = xDaFaixa(o.faixa);
+    const entrou = ALCANCE_LATERAL - Math.abs(e.x - centro);
+    if (entrou <= 0) continue;
+    if (o.tipo === 'baixo' && e.y >= obstaculo.baixo.altura) continue;
+    if (o.tipo === 'alto' && topo <= obstaculo.alto.vao) continue;
+
+    const entrouAntes = ALCANCE_LATERAL - Math.abs(xAntes - centro);
+    const saindo = Math.abs(alvo - centro) > Math.abs(e.x - centro);
+    const estavaAoLado = o.inicio < antes + mz;
+
+    if (!estavaAoLado) {
+      if (saindo && entrou < perdao.saindo) eventos.push('raspou');
+      else if (!saindo && Math.abs(alvo - e.x) > 0 && entrou < perdao.entrando) tropecar(e, o, eventos);
+      else morrer(e, 'batida', eventos);
+    } else if (!saindo && (entrouAntes <= 0 || (entrou > entrouAntes && entrou > perdao.saindo))) {
+      tropecar(e, o, eventos);
+    }
+    if (!e.vivo) return;
+  }
+}

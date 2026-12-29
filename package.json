@@ -1,0 +1,26 @@
+{
+  "name": "rush-bug",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Corrida infinita 3D com tiro e roguelike, para navegador.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:unico": "tsc && vite build --mode unico",
+    "test": "vitest run",
+    "tipos": "tsc"
+  },
+  "dependencies": {
+    "@fontsource/jersey-10": "^6.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
