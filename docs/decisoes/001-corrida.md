@@ -21,13 +21,12 @@ A velocidade do Subway Surfers não é publicada. Os números foram escolhidos p
 | Pulo | 1,75 m, de 0,62 a 0,52 s |
 | Tempo entre linhas de obstáculos | de 1,25 a 0,72 s |
 
+## Plataformas
+
+Pedido do Luis em 29/12. A rampa leva para cima sem apertar nada; sem rampa, dá para subir com um pulo. Em cima sempre há moedas.
+
 ## Tropeço (em avaliação)
 
 Bater de lado não mata na hora: o boneco volta para a faixa e tropeça. Tropeçar de novo em menos de 4 s encerra a corrida. O tempo fica em `tropeco.recuperacao`.
 
-## Corações (proposta para a Etapa 2)
-
-- Continuar custa 1 coração, depois 2, 4, 8, dobrando dentro da mesma corrida. Na corrida seguinte volta a 1.
-- Ao continuar, os obstáculos próximos somem e o jogador fica protegido por um instante.
-- O preço em moedas sai de medição: quanto uma corrida comum rende de verdade.
-- O ranking mostra quando a corrida usou corações.
+Os corações estão na [decisão 002](002-ciclo.md).

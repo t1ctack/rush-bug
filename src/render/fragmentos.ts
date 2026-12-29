@@ -5,7 +5,8 @@ import { Copias } from './pecas';
 interface Pedaco { x: number; y: number; z: number; vx: number; vy: number; vz: number; vida: number; total: number; tam: number; cor: THREE.Color }
 const PALETA = [CORES.desviar, 0xf23bd8, CORES.abaixar, CORES.faixa, CORES.asfaltoClaro].map((c) => new THREE.Color(c));
 const POEIRA = [new THREE.Color(CORES.faixa), new THREE.Color(CORES.ceuMeio)];
-const MAXIMO = 260;
+const DOURADO = [new THREE.Color(CORES.moeda), new THREE.Color(0xfff2c2)];
+const MAXIMO = 420;
 
 /** Pixels soltos: poeira de pouso, batida e os restos do que foi apagado. */
 export class Fragmentos {
@@ -24,18 +25,25 @@ export class Fragmentos {
 
   private soltar(p: Pedaco): void { if (this.lista.length < MAXIMO) this.lista.push(p); }
 
-  poeira(x: number, quantos = 9): void {
+  poeira(x: number, quantos = 9, y = 0): void {
     for (let i = 0; i < quantos; i++) {
       const a = Math.random() * 6.28;
-      this.soltar({ x, y: 0.08, z: 0.1, vx: Math.cos(a) * 2.6, vy: 1 + Math.random() * 1.8, vz: Math.sin(a) * 2 + 3, vida: 0.34, total: 0.34, tam: 0.1, cor: POEIRA[i % 2]! });
+      this.soltar({ x, y: y + 0.08, z: 0.1, vx: Math.cos(a) * 2.6, vy: 1 + Math.random() * 1.8, vz: Math.sin(a) * 2 + 3, vida: 0.34, total: 0.34, tam: 0.1, cor: POEIRA[i % 2]! });
     }
   }
 
-  explodir(x: number, y: number, quantos = 90): void {
+  faiscas(x: number, y: number, z: number, quantos = 6, forca = 5): void {
+    for (let i = 0; i < quantos; i++) {
+      const vida = 0.16 + Math.random() * 0.2;
+      this.soltar({ x, y, z, vx: (Math.random() - 0.5) * forca * 2, vy: (Math.random() - 0.3) * forca * 1.6, vz: Math.random() * forca, vida, total: vida, tam: 0.09 + Math.random() * 0.1, cor: DOURADO[i % 2]! });
+    }
+  }
+
+  explodir(x: number, y: number, quantos = 90, z = 0, tamanho = 1): void {
     for (let i = 0; i < quantos; i++) {
       const vida = 0.5 + Math.random() * 0.9;
-      this.soltar({ x: x + (Math.random() - 0.5) * 0.6, y: y + Math.random() * 1.6, z: (Math.random() - 0.5) * 0.5,
-        vx: (Math.random() - 0.5) * 11, vy: 1 + Math.random() * 8, vz: Math.random() * 7 - 1.5, vida, total: vida, tam: 0.1 + Math.random() * 0.2, cor: PALETA[i % PALETA.length]! });
+      this.soltar({ x: x + (Math.random() - 0.5) * 0.6, y: y + Math.random() * 1.6, z: z + (Math.random() - 0.5) * 0.5 * tamanho,
+        vx: (Math.random() - 0.5) * 11 * tamanho, vy: 1 + Math.random() * 8 * tamanho, vz: Math.random() * 7 - 1.5, vida, total: vida, tam: (0.1 + Math.random() * 0.2) * tamanho, cor: PALETA[i % PALETA.length]! });
     }
   }
 
@@ -54,9 +62,8 @@ export class Fragmentos {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       const t = p.tam * Math.min(1, (p.vida / p.total) * 2);
       const n = this.copias.por(p.x, p.y, p.z, t, t, t);
-      if (n >= 0) this.malha.setColorAt(n, p.cor);
+      this.copias.tingir(n, p.cor);
     }
     this.copias.terminar();
-    if (this.malha.instanceColor) this.malha.instanceColor.needsUpdate = true;
   }
 }

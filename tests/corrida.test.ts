@@ -25,7 +25,7 @@ function correr(pista: Pista, segundos: number, acoes: [number, Acao][] = [], e:
 }
 
 const em = (tipo: Obstaculo['tipo'], faixa: Obstaculo['faixa'], inicio = 14, comprimento?: number): Obstaculo =>
-  ({ tipo, faixa, inicio, fim: inicio + (comprimento ?? AJUSTES.obstaculo[tipo].comprimento) });
+  ({ tipo, faixa, inicio, fim: inicio + (comprimento ?? (tipo === 'rampa' ? AJUSTES.obstaculo.plataforma.rampa : AJUSTES.obstaculo[tipo].comprimento)) });
 
 describe('movimento', () => {
   it('troca de faixa no tempo combinado e para nas bordas', () => {
@@ -94,5 +94,42 @@ describe('colisão', () => {
     expect(uma.eventos).toContain('tropecou');
     const duas = correr(parede(), 2, [[0.6, 'direita'], [1.2, 'direita']]);
     expect(duas.e.causa).toBe('alcancado');
+  });
+});
+
+describe('plataformas', () => {
+  const { plataforma } = AJUSTES.obstaculo;
+  const rampaEPlataforma = () => pistaCom(em('rampa', 0, 14, plataforma.rampa), em('plataforma', 0, 14 + plataforma.rampa, 14));
+
+  it('a rampa leva para cima sem apertar nada, e no fim o boneco cai de pé', () => {
+    const pista = rampaEPlataforma();
+    const emCima = correr(pista, 1.7);
+    expect(emCima.e.y).toBeCloseTo(plataforma.altura);
+    expect(emCima.e.noChao).toBe(true);
+    const { e } = correr(rampaEPlataforma(), 3.2);
+    expect(e.vivo).toBe(true);
+    expect(e.y).toBe(0);
+  });
+
+  it('sem rampa, dá para subir com um pulo; correr contra ela é batida', () => {
+    const p = () => pistaCom(em('plataforma', 0, 14, 20));
+    const subiu = correr(p(), 1.6, [[0.75, 'pular']]);
+    expect(subiu.e.vivo).toBe(true);
+    expect(subiu.e.y).toBeCloseTo(plataforma.altura);
+    expect(correr(p(), 1.6).e.causa).toBe('batida');
+  });
+
+  it('dá para pular de uma plataforma para a do lado', () => {
+    const p = pistaCom(em('rampa', 0, 14, plataforma.rampa), em('plataforma', 0, 14 + plataforma.rampa, 30), em('plataforma', 1, 14, 40));
+    const { e } = correr(p, 2.2, [[1.6, 'direita']]);
+    expect(e.vivo).toBe(true);
+    expect(e.x).toBeCloseTo(AJUSTES.faixa.largura);
+    expect(e.y).toBeCloseTo(plataforma.altura);
+  });
+
+  it('esbarrar na lateral faz tropeçar', () => {
+    const { e, eventos } = correr(pistaCom(em('plataforma', 1, 5, 60)), 1.5, [[0.6, 'direita']]);
+    expect(e.vivo).toBe(true);
+    expect(eventos).toContain('tropecou');
   });
 });

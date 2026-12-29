@@ -53,10 +53,55 @@ export class Copias {
     return this.n++;
   }
 
+  /** Cor da última cópia colocada. Branco deixa a peça como ela é. */
+  tingir(n: number, cor: THREE.Color): void {
+    if (n >= 0) this.malha.setColorAt(n, cor);
+  }
+
   terminar(): void {
     this.malha.count = this.n;
     this.malha.instanceMatrix.needsUpdate = true;
+    if (this.malha.instanceColor) this.malha.instanceColor.needsUpdate = true;
   }
+}
+
+/** Junta geometrias quaisquer, cada uma com a sua cor. */
+export function juntar(partes: [THREE.BufferGeometry, number][]): THREE.BufferGeometry {
+  const prontas = partes.map(([g0, cor]) => {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    const c = new THREE.Color(cor), n = g.attributes.position!.count;
+    const cores = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(cores, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+    g.deleteAttribute('uv');
+    return g;
+  });
+  return mergeGeometries(prontas);
+}
+
+/** Atalhos para criar formas já no lugar. */
+export const caixa = (l: number, a: number, f: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => por(new THREE.BoxGeometry(l, a, f), x, y, z, rx, ry, rz);
+export const bola = (r: number, x = 0, y = 0, z = 0, ex = 1, ey = 1, ez = 1, d = 14) => new THREE.SphereGeometry(r, d, Math.round(d * 0.75)).scale(ex, ey, ez).translate(x, y, z);
+export const capsula = (r: number, c: number, x = 0, y = 0, z = 0) => new THREE.CapsuleGeometry(r, c, 4, 12).translate(x, y, z);
+export const cilindro = (r1: number, r2: number, a: number, x = 0, y = 0, z = 0, rx = 0, rz = 0, d = 12) => por(new THREE.CylinderGeometry(r1, r2, a, d), x, y, z, rx, 0, rz);
+export const aro = (r: number, t: number, x = 0, y = 0, z = 0, ry = 0, arco = Math.PI * 2, rz = 0) => por(new THREE.TorusGeometry(r, t, 6, 18, arco), x, y, z, 0, ry, rz);
+function por(g: THREE.BufferGeometry, x: number, y: number, z: number, rx: number, ry: number, rz: number): THREE.BufferGeometry {
+  return g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
+}
+
+const degraus = new THREE.DataTexture(new Uint8Array([120, 190, 255]), 3, 1, THREE.RedFormat);
+degraus.minFilter = degraus.magFilter = THREE.NearestFilter;
+degraus.needsUpdate = true;
+
+/** Luz em três degraus, como desenho. */
+export const materialDesenho = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: degraus });
+
+/** Contorno escuro em volta da peça. */
+export function materialContorno(espessura: number, cor = 0x120f2b): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color: cor, side: THREE.BackSide });
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${espessura.toFixed(4)};`); };
+  m.customProgramCacheKey = () => `contorno${espessura}`;
+  return m;
 }
 
 /** Número fixo de 0 a 1 para um índice: o cenário é igual sempre que se passa por ele. */

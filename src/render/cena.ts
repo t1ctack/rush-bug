@@ -1,14 +1,18 @@
 import * as THREE from 'three';
+import type { IdArma } from '../config/armas';
+import type { IdPersonagem } from '../config/personagens';
 import type { Estado, Evento } from '../sim/corrida';
-import type { Pista } from '../sim/pista';
+import type { Efeito, Partida, Ponto } from '../sim/partida';
 import { progresso, velocidadeEm } from '../sim/velocidade';
-import { Boneco } from './boneco';
 import { Cidade } from './cidade';
+import { Combate } from './combate';
 import { CORES } from './cores';
 import { Estrada } from './estrada';
 import { Fragmentos } from './fragmentos';
+import { BossVisual, Inimigos } from './inimigos';
 import { Obstaculos } from './obstaculos';
 import { amortecer, Copias, fixo, limitar } from './pecas';
+import { Personagem } from './personagem';
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
 
@@ -17,7 +21,10 @@ export class Cena {
   readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-  private readonly boneco = new Boneco();
+  private readonly boneco = new Personagem();
+  private readonly inimigos = new Inimigos();
+  private readonly boss = new BossVisual();
+  private readonly combate = new Combate();
   private readonly estrada = new Estrada();
   private readonly obstaculos = new Obstaculos();
   private readonly cidade: Cidade;
@@ -32,6 +39,8 @@ export class Cena {
   private abertura = 1;
   private retrato = 0;
   private escala: number;
+  private piso = 0;
+  private golpe = 0;
   private lento = 0;
   private rapido = 0;
   calmo = false;
@@ -61,7 +70,7 @@ export class Cena {
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    this.cena.add(this.ceu(), this.cidade.grupo, this.estrada.grupo, this.obstaculos.grupo, this.boneco.grupo, this.sombra, this.fragmentos.malha, this.riscos.malha);
+    this.cena.add(this.ceu(), this.cidade.grupo, this.estrada.grupo, this.obstaculos.grupo, this.boneco.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.fragmentos.malha, this.riscos.malha);
   }
 
   private ceu(): THREE.Mesh {
@@ -93,36 +102,82 @@ export class Cena {
 
   reiniciar(): void {
     this.boneco.reiniciar();
-    this.boneco.grupo.visible = true;
     this.fragmentos.limpar();
-    this.treme = this.mergulho = this.camX = 0;
+    this.treme = this.mergulho = this.camX = this.golpe = this.piso = 0;
   }
+
+  vestir(quem: IdPersonagem, arma: IdArma): void { this.boneco.vestir(quem, arma); }
+
+  efeito(f: Efeito): void {
+    switch (f.tipo) {
+      case 'disparo': this.boneco.disparar(); this.golpe = Math.max(this.golpe, 0.35); break;
+      case 'acerto': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z + 0.5); break;
+      case 'explosao': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z, 26, 11); this.treme = Math.max(this.treme, 0.35); break;
+      case 'morte': this.fragmentos.explodir(f.ponto.x, f.ponto.y - 0.6, 34, -f.ponto.z, 1.25); this.treme = Math.max(this.treme, 0.3); break;
+      case 'boss-morreu': for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
+      default:
+    }
+  }
+
+  /**
+   * Traduz um ponto da tela em tiro. Se houver alguém perto do ponto, o tiro vai nele:
+   * é a mira assistida, mais generosa no toque que no mouse.
+   */
+  mirar(px: number, py: number, folga: number, p: Partida): { alvo: number | null; direcao: Ponto; dentro: boolean } {
+    const t = this.renderer.getSize(this.tamanho);
+    let alvo: number | null = null, melhor = Infinity;
+    for (const a of p.alvos()) {
+      this.v.set(a.x, a.y, -a.z).project(this.camera);
+      const sx = (this.v.x + 1) * 0.5 * t.x, sy = (1 - this.v.y) * 0.5 * t.y;
+      const raio = (a.raio / (a.z + this.camera.position.z)) * (t.y / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+      const d = Math.hypot(sx - px, sy - py) - raio;
+      if (d < folga && d < melhor) { melhor = d; alvo = a.id; }
+    }
+    this.v.set((px / t.x) * 2 - 1, 1 - (py / t.y) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+    // Ponto de mira a uns 30 m, visto da mão do jogador e não da câmera.
+    const k = 36, e = p.estado;
+    const ponto = { x: this.camera.position.x + this.v.x * k, y: this.camera.position.y + this.v.y * k, z: -(this.camera.position.z + this.v.z * k) };
+    return { alvo, dentro: alvo !== null, direcao: { x: ponto.x - e.x, y: ponto.y - e.y - 1.3, z: Math.max(2, ponto.z) } };
+  }
+  private readonly v = new THREE.Vector3();
+  private readonly tamanho = new THREE.Vector2();
 
   evento(ev: Evento, e: Estado): void {
     switch (ev) {
-      case 'pousou': this.boneco.pousar(); this.mergulho = 1; this.fragmentos.poeira(e.x); break;
+      case 'pousou': this.boneco.pousar(); this.mergulho = 1; this.fragmentos.poeira(e.x, 9, e.y); break;
       case 'pulou': this.fragmentos.poeira(e.x, 5); break;
       case 'deslizou': this.mergulho = 0.7; this.fragmentos.poeira(e.x, 6); break;
       case 'tropecou': this.boneco.tropecar(); this.treme = 0.6; this.fragmentos.explodir(e.x, e.y, 22); break;
       case 'borda': this.treme = Math.max(this.treme, 0.16); break;
       case 'raspou': this.treme = Math.max(this.treme, 0.2); this.fragmentos.poeira(e.x, 4); break;
+      case 'escudo':
+      case 'renasceu': this.treme = 0.8; this.fragmentos.explodir(e.x, e.y, 40); break;
       case 'morreu': this.treme = 1; this.fragmentos.explodir(e.x, e.y); break;
     }
   }
 
+  private readonly a = new THREE.Vector3();
+  private readonly b = new THREE.Vector3();
+
   /** x, y e distância já vêm suavizados entre dois passos da simulação. */
-  desenhar(e: Estado, pista: Pista, x: number, y: number, distancia: number, dt: number, andando: boolean, menu: boolean): void {
+  desenhar(partida: Partida, x: number, y: number, distancia: number, dt: number, andando: boolean, menu: boolean): void {
     this.tempo += dt;
+    const e = partida.estado;
     const p = progresso(distancia);
     const v = andando ? velocidadeEm(distancia) : 0;
 
     this.estrada.atualizar(this.base + distancia, this.calmo ? 0 : this.tempo);
-    this.obstaculos.atualizar(pista, e.indice, distancia);
+    this.obstaculos.grupo.visible = this.combate.grupo.visible = !menu;
+    this.obstaculos.atualizar(partida.pista, e.indice, distancia);
+    this.piso = amortecer(this.piso, e.piso, 16, dt);
+    this.combate.atualizar(partida, distancia, this.tempo, this.piso);
+    this.inimigos.atualizar(partida, this.tempo);
+    this.boss.atualizar(partida.boss, partida, this.tempo, dt);
     this.cidade.atualizar(this.base + distancia, this.tempo, this.calmo);
     this.fragmentos.atualizar(dt, v);
-    this.boneco.atualizar(e, x, y, dt);
-    this.sombra.position.set(x, 0.02, 0);
-    this.sombra.scale.setScalar(1 - limitar(y / 1.75) * 0.45);
+    this.boneco.atualizar(e, x, y, dt, menu);
+    this.sombra.position.set(x, e.piso + 0.03, 0);
+    this.sombra.scale.setScalar(1 - limitar((y - e.piso) / 1.75) * 0.45);
 
     this.riscos.comecar();
     const forca = limitar((p - 0.25) / 0.6);
@@ -142,15 +197,18 @@ export class Cena {
     const r = this.retrato, m = this.abertura;
     const t = this.calmo ? 0 : this.treme * this.treme * 0.4;
     const w = this.tempo * 34;
-    const suave = m * m * (3 - 2 * m);
-    this.camera.position.set(
-      this.camX + Math.sin(w * 1.7) * t + suave * 2.6,
-      3.95 + r * 1.1 + y * 0.2 - this.mergulho * 0.1 + Math.sin(w * 2.3) * t - suave * 2,
-      6.4 + r * 1.5 - suave * (1.2 + r * 1.2),
-    );
-    this.camera.lookAt(this.camX * 0.8 - suave * (0.9 - r * 0.8), 0.75 - r * 0.2 + y * 0.12 + suave * (0.85 - r * 0.9), -7 + suave * 5.5);
-    this.camera.rotation.z += -(x - this.camX / 0.66) * 0.012 + Math.sin(w * 1.1) * t * 0.05;
-    this.camera.fov = 58 + r * 10 + p * 13;
+    const s = m * m * (3 - 2 * m);
+    this.golpe = amortecer(this.golpe, 0, 16, dt);
+    const alto = this.piso * 0.55 + (y - this.piso) * 0.2;
+    // Correndo: atrás e acima. No menu: de perto, com o personagem ao lado do texto.
+    const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 3.95 + r * 1.1 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 6.4 + r * 1.5 - this.golpe * 0.12);
+    const vitrine = this.b.set(-0.95 + r * 0.95, 1.35 + r * 0.05, 3.7 + r * 1.75);
+    this.camera.position.copy(corrida).lerp(vitrine, s);
+    const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * 0.8, -7);
+    const olharVitrine = this.b.set(-0.8 + r * 0.8, 1.08 - r * 0.2, 0);
+    this.camera.lookAt(olharCorrida.lerp(olharVitrine, s));
+    this.camera.rotation.z += (-(x - this.camX / 0.66) * 0.012 + Math.sin(w * 1.1) * t * 0.05) * (1 - s);
+    this.camera.fov = (58 + r * 10 + p * 13) * (1 - s) + (40 + r * 8) * s;
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.cena, this.camera);
   }

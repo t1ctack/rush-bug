@@ -13,7 +13,11 @@ export const CORES = {
   pular: 0xffc53d,
   abaixar: 0x35e0e6,
   desviar: 0xff3f5e,
+  subir: 0x63f59a,
   corpoObstaculo: 0x262347,
-  boneco: 0xf6f2ff,
-  bonecoDetalhe: 0xff7a3d,
+  plataforma: 0x4b478a,
+  moeda: 0xffc93c,
+  erro: 0xf23bd8,
+  metal: 0xd9d7e8,
+  metalEscuro: 0x4a4768,
 } as const;

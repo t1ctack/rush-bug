@@ -1,0 +1,35 @@
+import { agir, type Evento } from './corrida';
+import type { Efeito, Partida } from './partida';
+import { procurarSaida } from './saida';
+
+/** Joga uma partida inteira olhando 3,2 s à frente. Serve para testar e para medir a economia. */
+export class JogadorRobo {
+  /** Conta passos, não segundos: assim o plano e a execução ficam alinhados. */
+  private passos = 0;
+  private espera = 0;
+  semSaida = 0;
+
+  /** `pontaria`: chance de cada tiro mirar em alguém. `cadencia`: segundos entre cliques. */
+  constructor(private readonly pontaria = 0.7, private readonly cadencia = 0.3, private proximoTiro = 0) {}
+
+  jogar(p: Partida, eventos: Evento[], efeitos: Efeito[]): void {
+    const e = p.estado;
+    if (p.fase === 'cartas') { p.escolherCarta(0); return; }
+    if (this.passos++ % 12 === 0) {
+      this.espera = Math.max(0, this.espera - 0.1);
+      const saida = procurarSaida(e, p.pista, p.ataques, { reacao: this.espera, intervalo: 0.2, horizonte: 3.2, passo: 1 / 120, limite: 30000 });
+      if (!saida) this.semSaida++;
+      const acao = saida?.[0];
+      if (acao) { agir(e, acao, p.pista, eventos); this.espera = 0.2; }
+    }
+    if (e.tempo >= this.proximoTiro) {
+      this.proximoTiro = e.tempo + this.cadencia;
+      const alvos = p.alvos();
+      if (alvos.length) {
+        // Sorteio fixo pelo tempo: a mesma partida se repete igual.
+        const sorte = Math.abs(Math.sin(e.tempo * 999)) % 1;
+        p.atirar(sorte < this.pontaria ? alvos[0]!.id : null, { x: 0.4, y: 0.5, z: 1 }, efeitos);
+      }
+    }
+  }
+}

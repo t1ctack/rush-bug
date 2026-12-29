@@ -10,7 +10,7 @@ export const AJUSTES = {
     inicial: 14,
     maxima: 30,
     /** Quanto maior, mais demora para chegar perto da máxima. */
-    distanciaDeSubida: 1500,
+    distanciaDeSubida: 2300,
   },
 
   faixa: {
@@ -24,6 +24,8 @@ export const AJUSTES = {
     duracaoNoMaximo: 0.52,
     /** Apertou um pouco antes de pousar? O pulo sai no pouso. */
     memoria: 0.16,
+    /** Saiu da beirada agora há pouco? Ainda dá para pular. */
+    beirada: 0.09,
     /** Descer no ar puxa o boneco para o chão com esta velocidade. */
     quedaRapida: 30,
   },
@@ -38,6 +40,8 @@ export const AJUSTES = {
     alto: { vao: 1.05, comprimento: 0.8 },
     bloco: { altura: 3, comprimento: 2.4 },
     longo: { minimo: 11, maximo: 24 },
+    /** Dá para subir pela rampa ou com um pulo, correr por cima e saltar os vãos. */
+    plataforma: { altura: 1.35, comprimento: 16, minimo: 12, maximo: 21, rampa: 4.5, vao: 0.3, degrau: 0.4 },
   },
 
   /**
@@ -64,5 +68,25 @@ export const AJUSTES = {
     /** Folga mínima para ler e reagir, além do tempo do movimento. */
     reacaoNoInicio: 0.4,
     reacaoNoMaximo: 0.22,
+    /** Quanto o espaço entre linhas cresce em cada fase. */
+    folga: { obstaculos: 1, horda: 2.1, boss: 2.4 },
+    /** Chance de cada linha trazer uma fileira de moedas. */
+    moedas: { obstaculos: 0.62, horda: 0.45, boss: 0.25 },
+    /** A pista é criada até esta distância à frente. */
+    visao: 170,
   },
+
+  fases: {
+    /** Duração em segundos. O primeiro boss chega perto de 1 minuto. */
+    obstaculos: 30,
+    horda: 27,
+    /** Se o boss não cair neste tempo, ele foge. */
+    boss: 34,
+    /** Pausa para comemorar antes de mostrar as cartas. */
+    comemorar: 2,
+  },
+
+  protecao: { escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
+  reviver: { segundosParaDecidir: 6, limparAteMetros: 75 },
+  combo: { duracao: 5, bonusPorPasso: 0.1, bonusMaximo: 1 },
 } as const;

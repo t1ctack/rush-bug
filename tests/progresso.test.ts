@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { comprarArma, comprarCoracoes, gastarCoracoes, interpretar, melhorarCarta, progressoInicial } from '../src/dados/progresso';
+
+describe('progresso', () => {
+  it('quem começa tem 10 corações e a pistola', () => {
+    const p = progressoInicial();
+    expect(p.coracoes).toBe(10);
+    expect(p.armas).toEqual({ pistola: 1, rajada: 0, canhao: 0 });
+  });
+
+  it('sem saldo, nada muda', () => {
+    const p = progressoInicial();
+    p.moedas = 50;
+    const antes = structuredClone(p);
+    expect(comprarArma(p, 'rajada') || comprarCoracoes(p, 0) || melhorarCarta(p, 'ima') || gastarCoracoes(p, 11)).toBe(false);
+    expect(p).toEqual(antes);
+  });
+
+  it('comprar desconta uma vez só e equipa a arma nova', () => {
+    const p = progressoInicial();
+    p.moedas = 1000;
+    expect(comprarArma(p, 'rajada')).toBe(true);
+    expect(p.moedas).toBe(550);
+    expect(p.arma).toBe('rajada');
+    expect(comprarArma(p, 'rajada')).toBe(true);
+    expect(p.armas.rajada).toBe(2);
+    expect(p.moedas).toBe(430);
+  });
+
+  it('nunca passa do nível máximo nem fica negativo', () => {
+    const p = progressoInicial();
+    p.moedas = 1e6;
+    for (let i = 0; i < 20; i++) { comprarArma(p, 'pistola'); melhorarCarta(p, 'escudo'); }
+    expect(p.armas.pistola).toBe(5);
+    expect(p.cartas.escudo).toBe(5);
+    expect(p.moedas).toBeGreaterThan(0);
+  });
+
+  it('conserta um salvamento estragado', () => {
+    expect(interpretar('isto não é json')).toEqual(progressoInicial());
+    const p = interpretar(JSON.stringify({ moedas: -5, coracoes: 'x', arma: 'canhao', armas: { pistola: 0, rajada: 99 }, personagem: 'outro' }));
+    expect(p.moedas).toBe(0);
+    expect(p.coracoes).toBe(10);
+    expect(p.arma).toBe('pistola');
+    expect(p.armas.rajada).toBe(5);
+    expect(p.personagem).toBe('menino');
+  });
+});

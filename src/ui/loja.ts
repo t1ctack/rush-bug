@@ -1,0 +1,68 @@
+import { armaNoNivel, ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
+import { CARTAS, forcaDa, NIVEL_MAXIMO_CARTA, precoDaCarta, RARIDADES, type IdCarta, type Raridade } from '../config/cartas';
+import { CORACOES } from '../config/loja';
+import { comprarArma, comprarCoracoes, melhorarCarta, type Progresso } from '../dados/progresso';
+import { icone } from './icones';
+
+export type Aba = 'armas' | 'cartas' | 'coracoes';
+const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const niveis = (nivel: number, max: number) => `<span class="niveis" role="img" aria-label="Nível ${nivel} de ${max}">${Array.from({ length: max }, (_, i) => `<i${i < nivel ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
+
+/** A loja lê os preços da configuração e só mexe no progresso pelas funções de compra. */
+export class Loja {
+  aba: Aba = 'armas';
+
+  constructor(private readonly alvo: HTMLElement, private readonly progresso: Progresso, private readonly mudou: (comprou: boolean) => void) {
+    alvo.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-acao]');
+      if (!b || b.getAttribute('aria-disabled') === 'true') return;
+      const { acao, id = '' } = b.dataset;
+      let comprou = false;
+      if (acao === 'equipar') progresso.arma = id as IdArma;
+      else if (acao === 'arma') comprou = comprarArma(progresso, id as IdArma);
+      else if (acao === 'carta') comprou = melhorarCarta(progresso, id as IdCarta);
+      else if (acao === 'coracoes') comprou = comprarCoracoes(progresso, Number(id));
+      const foco = `[data-acao="${acao}"][data-id="${id}"]`;
+      this.desenhar();
+      alvo.querySelector<HTMLElement>(foco)?.focus({ preventScroll: true });
+      this.mudou(comprou);
+    });
+  }
+
+  private preco(acao: string, id: string | number, texto: string, preco: number): string {
+    const falta = preco - this.progresso.moedas;
+    return `<button type="button" class="comprar" data-acao="${acao}" data-id="${id}" aria-disabled="${falta > 0}"><span>${texto}</span><b>${icone('moeda')}${n(preco)}</b></button>${falta > 0 ? `<small>Faltam ${n(falta)}</small>` : ''}`;
+  }
+
+  desenhar(): void {
+    const topo = this.alvo.scrollTop;
+    this.alvo.innerHTML = this.aba === 'armas' ? this.armas() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
+    this.alvo.scrollTop = topo;
+  }
+
+  private armas(): string {
+    const p = this.progresso;
+    return ARMAS.map((a) => {
+      const nivel = p.armas[a.id], tem = nivel > 0, maximo = nivel >= NIVEL_MAXIMO;
+      const agora = armaNoNivel(a.id, Math.max(1, nivel)), depois = tem && !maximo ? armaNoNivel(a.id, nivel + 1) : null;
+      const linha = (nome: string, x: number, y: number | undefined, un = '') => `<div><dt>${nome}</dt><dd>${n(x)}${un}${y !== undefined && n(y) !== n(x) ? ` <em>${n(y)}${un}</em>` : ''}</dd></div>`;
+      return `<article class="${p.arma === a.id ? 'equipada' : ''}"><div class="desenho">${icone(a.id)}</div><div class="texto"><h3>${a.nome}</h3>${tem ? niveis(nivel, NIVEL_MAXIMO) : ''}<p>${a.descricao}</p>
+        <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Recarga', agora.recarga, depois?.recarga, ' s')}</dl></div>
+        <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}</div></article>`;
+    }).join('');
+  }
+
+  private cartas(): string {
+    const p = this.progresso;
+    return `<p class="explica">Estas cartas aparecem depois de cada boss e valem só naquela corrida. Melhorar aqui deixa a carta mais forte para sempre.</p>${CARTAS.map((c) => {
+      const nivel = p.cartas[c.id], maximo = nivel >= NIVEL_MAXIMO_CARTA;
+      return `<article><div class="desenho">${icone(c.id)}</div><div class="texto"><h3>${c.nome}</h3>${niveis(nivel, NIVEL_MAXIMO_CARTA)}<p>${c.historia}</p>
+        <ul>${(Object.keys(RARIDADES) as Raridade[]).map((r) => `<li class="${r}"><b>${RARIDADES[r]}</b> ${c.efeito(forcaDa(c.id, r, nivel))}</li>`).join('')}</ul></div>
+        <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('carta', c.id, 'Melhorar', precoDaCarta(nivel))}</div></article>`;
+    }).join('')}`;
+  }
+
+  private coracoes(): string {
+    return `<p class="explica">Bateu? Um coração continua a corrida de onde parou. Na mesma corrida, a segunda vez custa 2, a terceira custa 4, e assim por diante. Eles acumulam sem limite.</p>${CORACOES.pacotes.map((k, i) => `<article class="vida"><div class="desenho">${icone('coracao')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 coração' : `${k.quantos} corações`}</h3></div><div class="acao">${this.preco('coracoes', i, 'Comprar', k.preco)}</div></article>`).join('')}`;
+  }
+}

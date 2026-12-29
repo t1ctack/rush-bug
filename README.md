@@ -6,7 +6,17 @@ O jogo se passa dentro de um videogame antigo que está deixando de existir. A c
 
 > Corra, evolua e sobreviva. Ou você será deletado!
 
-**Situação:** Etapa 1 de 7, protótipo da corrida. O boneco e o cenário são provisórios.
+**Situação:** protótipo jogável com o ciclo completo. Personagens, inimigos, nomes e sons são provisórios.
+
+## O ciclo
+
+Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
+
+1. **Obstáculos:** desviar, pular, deslizar e subir em plataformas, com poucos inimigos.
+2. **Horda:** pista mais livre e muitos inimigos voando e atacando.
+3. **Boss:** derrotar ou sobreviver até ele fugir. Depois, escolher 1 de 3 cartas. Matar o boss aumenta em 75% a chance de sair carta melhor.
+
+Entre as corridas, as moedas compram e melhoram armas, power-ups e corações.
 
 ## Como rodar
 
@@ -27,6 +37,8 @@ npm run build:unico  # o jogo inteiro num arquivo HTML só
 | Trocar de faixa | A e D, ou setas | deslizar para os lados |
 | Pular | W, ou seta para cima | deslizar para cima |
 | Deslizar | S, ou seta para baixo | deslizar para baixo |
+| Atirar | mirar com o mouse e clicar | tocar no inimigo |
+| Recarregar | R | sozinho, ao esvaziar |
 | Pausar | Esc ou P | botão de pausa |
 | Painel de desempenho | F | |
 
@@ -37,21 +49,28 @@ No celular, a pessoa escolhe jogar em pé ou deitado. Se o aparelho não girar, 
 ```
 src/
   config/   todos os números de balanceamento
-  sim/      regras puras da corrida, sem nada de 3D
+  sim/      regras puras: corrida, inimigos, boss, cartas, sem nada de 3D
   render/   three.js: só desenha o que a sim diz
   input/    teclado e toque viram as mesmas ações
-  ui/       telas e preferências
-tests/      regras, colisões e o robô
+  ui/       telas, loja, ícones e sons
+  dados/    progresso salvo e compras
+tests/      regras, colisões, compras e o robô
 docs/       decisões do projeto
 ```
 
 A `sim` roda em passos fixos de 1/120 s e não conhece o three.js. Por isso dá para testar uma corrida inteira sem abrir o jogo.
 
-## Toda pista tem saída
+## Sempre existe saída
 
-A pista nasce de um número (seed). Ao criar cada linha de obstáculos, o gerador confere se há caminho a partir de **todas** as faixas em que o jogador pode estar. Depois, um robô joga pistas inteiras com a mesma simulação do jogo, apertando no máximo uma tecla a cada 0,2 s e sem poder tropeçar. Se ele não passa, o teste falha.
+**Na pista:** ao criar cada linha de obstáculos, o gerador confere se há caminho a partir de todas as faixas em que o jogador pode estar.
 
-Para testar mais pistas: `SEEDS=300 METROS=4000 npm test`.
+**Nos ataques:** antes de atacar, cada inimigo e cada boss simula os próximos segundos, com os obstáculos, os outros ataques e um tempo de reação humano. Sem saída, o ataque não acontece.
+
+**Na prova:** um robô joga pistas e partidas inteiras com a mesma simulação do jogo. Se ele morre, o teste falha.
+
+```bash
+SEEDS=300 METROS=4000 PARTIDAS=100 npm test
+```
 
 ## Créditos
 

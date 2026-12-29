@@ -1,0 +1,106 @@
+import * as THREE from 'three';
+import { AJUSTES } from '../config/ajustes';
+import type { Ataque, Partida } from '../sim/partida';
+import { CORES } from './cores';
+import { aro, caixa, cilindro, Copias, juntar, limitar } from './pecas';
+
+const L = AJUSTES.faixa.largura;
+const cor = (h: number) => new THREE.Color(h);
+/** Mesma regra dos obstáculos: vermelho desvia, amarelo pula, ciano desliza. */
+const COR = { tiro: cor(CORES.desviar), mergulho: cor(CORES.desviar), golpe: cor(CORES.desviar), baixo: cor(CORES.pular), alto: cor(CORES.abaixar) };
+const auxiliar = new THREE.Color();
+
+/** Avisos no chão, projéteis, tiros do jogador e moedas. */
+export class Combate {
+  readonly grupo = new THREE.Group();
+  private readonly marcas: Copias;
+  private readonly setas: Copias;
+  private readonly bolas: Copias;
+  private readonly ondas: Copias;
+  private readonly pilares: Copias;
+  private readonly tiros: Copias;
+  private readonly clarao: Copias;
+  private readonly moedas: Copias;
+
+  constructor() {
+    const luz = (opacity: number) => new THREE.MeshBasicMaterial({ transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const cheio = () => new THREE.MeshBasicMaterial({ fog: false });
+    this.marcas = new Copias(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), luz(0.55), 40);
+    const seta = juntar([[caixa(0.2, 0.95, 0.08, 0.26, 0, 0, 0, 0, 0.8), 0xffffff], [caixa(0.2, 0.95, 0.08, -0.26, 0, 0, 0, 0, -0.8), 0xffffff]]);
+    this.setas = new Copias(seta, cheio(), 24);
+    this.bolas = new Copias(new THREE.IcosahedronGeometry(0.32, 1), cheio(), 16);
+    this.ondas = new Copias(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, fog: false }), 16);
+    this.pilares = new Copias(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, fog: false }), 40);
+    this.tiros = new Copias(new THREE.BoxGeometry(0.11, 0.11, 1.5), new THREE.MeshBasicMaterial({ color: 0xfff3b8, fog: false }), 60);
+    this.clarao = new Copias(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 2);
+    this.moedas = new Copias(juntar([[cilindro(0.34, 0.34, 0.09, 0, 0, 0, Math.PI / 2, 0, 18), CORES.moeda], [aro(0.31, 0.055), 0xffe79a], [caixa(0.12, 0.3, 0.12), 0xfff2c2]]), new THREE.MeshBasicMaterial({ vertexColors: true }), 170);
+    for (const c of this.todas) this.grupo.add(c.malha);
+  }
+  private get todas(): Copias[] { return [this.marcas, this.setas, this.bolas, this.ondas, this.pilares, this.tiros, this.clarao, this.moedas]; }
+
+  atualizar(p: Partida, distancia: number, tempo: number, piso: number): void {
+    this.todas.forEach((c) => c.comecar());
+    const t = p.estado.tempo;
+    for (const a of p.ataques) if (!a.cancelado) this.ataque(a, t, tempo, piso);
+
+    for (const s of p.tiros) this.tiros.por(s.x, s.y, -s.z, 1, 1, 1, Math.atan2(s.dy, s.dz), -Math.atan2(s.dx, s.dz), 0);
+    if (t - p.ultimoDisparo < 0.05) this.clarao.por(p.estado.x + 0.34, p.estado.y + 1.25, -1.05, 1.3, 1.3, 1.3, tempo * 30, tempo * 20, 0);
+
+    const lista = p.pista.moedas;
+    let i = 0, fim = lista.length;
+    while (i < fim) { const m = (i + fim) >> 1; if (lista[m]!.s < distancia - 3) i = m + 1; else fim = m; }
+    for (; i < lista.length && lista[i]!.s < distancia + 105; i++) {
+      const m = lista[i]!;
+      if (!m.pega) this.moedas.por(m.x, m.y + Math.sin(tempo * 3 + m.s) * 0.06, distancia - m.s, 1, 1, 1, 0, tempo * 4 + m.s * 0.35, 0);
+    }
+    for (const m of p.moedasVoando) this.moedas.por(m.x, m.y, -m.z, 0.9, 0.9, 0.9, 0, tempo * 14, 0);
+    this.todas.forEach((c) => c.terminar());
+  }
+
+  private ataque(a: Ataque, t: number, tempo: number, piso: number): void {
+    const c = COR[a.tipo], y = piso + 0.05;
+    const k = limitar((t - a.inicio) / (a.de - a.inicio));
+    const inteira = a.faixas.every(Boolean);
+    const pisca = 0.55 + 0.45 * Math.sin(tempo * (14 + k * 26));
+
+    if (t < a.de) {
+      a.faixas.forEach((sim, i) => {
+        if (!sim) return;
+        const x = (i - 1) * L;
+        // Faixa marcada; o preenchimento chega aos pés do jogador na hora do golpe.
+        this.marcas.tingir(this.marcas.por(x, y, -9, L * 0.92, 1, 23), auxiliar.copy(c).multiplyScalar(0.55));
+        this.marcas.tingir(this.marcas.por(x, y + 0.01, -20.5 + k * 10.2, L * 0.92, 1, 0.1 + k * 20.4), auxiliar.copy(c).multiplyScalar(0.5 + k * 0.6 * pisca));
+        if (inteira) for (const z of [-6.5, -10.5]) {
+          const sobe = a.tipo === 'baixo';
+          this.setas.tingir(this.setas.por(x, y + 1.15 + (sobe ? 1 : -1) * ((tempo * 2.4) % 0.5), z, 0.85, sobe ? 0.7 : -0.7, 1), auxiliar.copy(c).multiplyScalar(0.6 + 0.5 * pisca));
+        }
+      });
+    }
+
+    const viagem = a.tipo === 'golpe' ? 0.24 : 0.5;
+    const v = (t - (a.de - viagem)) / viagem;
+    if (v <= 0) return;
+    const q = Math.min(v, 1.35);
+    if (q > 1.06 && (a.tipo === 'baixo' || a.tipo === 'alto')) return;
+    const x = (a.faixas.indexOf(true) - 1) * L;
+    if (a.tipo === 'tiro') {
+      const f = Math.min(1, q);
+      for (let r = 0; r < 4; r++) {
+        const g = q - r * 0.05, h = Math.min(1, g);
+        if (g > 0) this.bolas.tingir(this.bolas.por(a.origem.x + (x - a.origem.x) * h, a.origem.y + (piso + 1.25 - a.origem.y) * h, -a.origem.z * (1 - g), 1 - r * 0.2, 1 - r * 0.2, 1 - r * 0.2, tempo * 12, 0, 0), r || f < 0 ? c : auxiliar.setRGB(1, 0.85, 0.85));
+      }
+    } else if (a.tipo === 'baixo' || a.tipo === 'alto') {
+      const z = -22 * (1 - q);
+      const [alt, cy] = a.tipo === 'baixo' ? [0.5, 0.27] : [1.9, 2.05];
+      this.ondas.tingir(this.ondas.por(0, piso + cy, z, L * 3, alt, 0.35), c);
+      this.ondas.tingir(this.ondas.por(0, piso + cy, z - 0.6, L * 3, alt * 0.6, 0.5), auxiliar.copy(c).multiplyScalar(0.5));
+    } else if (a.tipo === 'golpe') {
+      a.faixas.forEach((sim, i) => {
+        if (!sim) return;
+        const fx = (i - 1) * L, queda = Math.max(0, 1 - q) ** 1.4 * 15;
+        const some = t > a.de ? limitar(1 - (t - a.de) / 0.4) : 1;
+        for (let n = 0; n < 4; n++) this.pilares.tingir(this.pilares.por(fx, piso + 2.3 + queda + n * 0.2, 1.4 - n * 3.4, L * 0.88 * some, 4.6 + n * 0.4, 1.5 * some), n % 2 ? auxiliar.copy(c).multiplyScalar(0.55) : c);
+      });
+    }
+  }
+}

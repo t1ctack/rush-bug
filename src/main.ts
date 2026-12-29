@@ -1,78 +1,220 @@
 import '@fontsource/jersey-10/latin-400.css';
 import './ui/estilo.css';
-import { Cena } from './render/cena';
-import { agir, avancar, DT, estadoInicial, type Acao, type Evento } from './sim/corrida';
-import { Pista } from './sim/pista';
-import { velocidadeEm } from './sim/velocidade';
+import { AJUSTES } from './config/ajustes';
+import { ARMAS } from './config/armas';
+import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
+import { PERSONAGENS, type IdPersonagem } from './config/personagens';
+import { gastarCoracoes, ler, salvar } from './dados/progresso';
 import { ouvirTeclado, type Comando } from './input/teclado';
-import { ouvirToque } from './input/toque';
+import { ouvirToque, type Giro } from './input/toque';
+import { Cena } from './render/cena';
+import { agir, DT, type Acao, type Evento } from './sim/corrida';
+import { Partida, type Efeito } from './sim/partida';
+import { velocidadeEm } from './sim/velocidade';
+import { icone } from './ui/icones';
+import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Posicao } from './ui/preferencias';
+import { Som } from './ui/som';
 
-type Tela = 'menu' | 'correndo' | 'pausa' | 'fim';
+type Tela = 'menu' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
+const num = (v: number) => Math.floor(v).toLocaleString('pt-BR');
+
 const jogo = el('jogo');
 const celular = matchMedia('(pointer: coarse)').matches;
 const prefs = lerPreferencias();
+const progresso = ler();
 const cena = new Cena(el<HTMLCanvasElement>('tela'), celular);
+const som = new Som();
 
 let tela: Tela = 'menu';
-let pista = new Pista(0);
-let estado = estadoInicial();
+let partida = novaPartida(1);
 let acumulado = 0;
 let antes = { x: 0, y: 0, d: 0 };
 let ritmo = 1;
-let desdeOFim = 0;
-let giro: 0 | 90 | -90 = 0;
+let naTela = 0;
+let depositado = 0;
+let giro: Giro = 0;
+let voltarPara: Tela = 'menu';
 const eventos: Evento[] = [];
-/** Ações marcadas por tempo. Só os testes usam. */
-let roteiro: { tempo: number; acao: Acao }[] = [];
-const registro: Acao[] = [];
+const efeitos: Efeito[] = [];
+const mouse = { x: 0, y: 0, apertado: false };
+/** Joga no lugar da pessoa. Só os testes ligam. */
+let robo: ((p: Partida) => void) | null = null;
+
+function novaPartida(seed = crypto.getRandomValues(new Uint32Array(1))[0]!): Partida {
+  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas } });
+}
+
+// ---------- Telas ----------
 
 function mostrar(nova: Tela): void {
   tela = nova;
+  naTela = 0;
   jogo.dataset.tela = nova;
+  mouse.apertado = false;
+  (document.activeElement as HTMLElement | null)?.blur();
+  if (nova !== 'correndo' && nova !== 'caindo') { depositar(); mostrarSaldo(); }
 }
 
-function correr(): void {
-  cena.base += estado.distancia;
-  estado = estadoInicial();
-  pista = new Pista(crypto.getRandomValues(new Uint32Array(1))[0]!);
-  roteiro = [];
+/** Moedas da corrida vão para a carteira aos poucos: fechar a aba não perde quase nada. */
+function depositar(): void {
+  progresso.moedas += partida.moedas - depositado;
+  depositado = partida.moedas;
+  salvar(progresso);
+}
+function mostrarSaldo(): void {
+  todos('[data-saldo]').forEach((b) => { b.textContent = num(progresso[b.dataset.saldo as 'moedas' | 'coracoes']); });
+}
+
+function trocarPartida(p: Partida): void {
+  cena.base += partida.estado.distancia;
+  partida = p;
+  depositado = 0;
   acumulado = 0;
   antes = { x: 0, y: 0, d: 0 };
   ritmo = 1;
   cena.reiniciar();
-  (document.activeElement as HTMLElement | null)?.blur();
+}
+
+function correr(): void {
+  depositar();
+  trocarPartida(novaPartida());
+  cena.vestir(progresso.personagem, progresso.arma);
+  som.acordar();
+  ultimoTexto.clear();
   mostrar('correndo');
 }
+
+function irParaMenu(): void {
+  depositar();
+  trocarPartida(novaPartida(1));
+  mostrar('menu');
+}
+
+function abrirLoja(aba: Aba = loja.aba): void {
+  voltarPara = tela === 'fim' ? 'fim' : 'menu';
+  loja.aba = aba;
+  mostrar('loja');
+  desenharLoja();
+  el('prateleira').scrollTop = 0;
+}
+function desenharLoja(): void {
+  todos('[data-aba]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.aba === loja.aba)));
+  loja.desenhar();
+}
+function fecharLoja(): void { if (voltarPara === 'menu') irParaMenu(); else mostrar(voltarPara); }
 
 function pausar(): void { if (tela === 'correndo') mostrar('pausa'); }
 function continuar(): void {
   ritmo = 0; // volta aos poucos, para dar tempo de achar o ritmo
-  (document.activeElement as HTMLElement | null)?.blur();
   mostrar('correndo');
 }
 
+const loja = new Loja(el('prateleira'), progresso, (comprou) => {
+  salvar(progresso);
+  mostrarSaldo();
+  cena.vestir(progresso.personagem, progresso.arma);
+  if (comprou) som.comprar();
+});
+
+// ---------- Cartas ----------
+
+function oferecerCartas(): void {
+  const p = partida;
+  el('cartas-titulo').textContent = p.bossMorto ? 'Boss destruído!' : 'O boss fugiu';
+  el('cartas-texto').textContent = p.bossMorto ? `Escolha uma carta. A chance de sair uma melhor subiu ${SORTE.bonusPorMatar * 100}%.` : 'Você sobreviveu. Escolha uma carta.';
+  el('oferta').innerHTML = p.oferta.map((c, i) => {
+    const carta = cartaPorId(c.id), ja = p.quantas(c.id);
+    return `<button type="button" class="${c.raridade}" data-carta="${i}" style="--i:${i}"><span class="raridade">${RARIDADES[c.raridade]}</span>${icone(c.id)}<strong>${carta.nome}</strong><span>${carta.efeito(forcaDa(c.id, c.raridade, progresso.cartas[c.id]))}</span>${ja ? `<small>Você já tem ${ja}: os efeitos somam.</small>` : `<small>${carta.historia}</small>`}</button>`;
+  }).join('');
+  mostrar('cartas');
+}
+function escolherCarta(i: number): void {
+  // Pequena espera: quem estava atirando não escolhe sem querer.
+  if (tela !== 'cartas' || naTela < 0.6 || !partida.oferta[i]) return;
+  partida.escolherCarta(i);
+  som.carta();
+  continuar();
+}
+
+// ---------- Reviver e fim ----------
+
+function cair(): void { mostrar('caindo'); }
+
+function perguntar(): void {
+  const preco = partida.precoParaReviver;
+  if (progresso.coracoes < preco) { terminar(); return; }
+  el('reviver').innerHTML = `Reviver ${icone('coracao')} ${preco}`;
+  el('reviver-texto').textContent = `Você tem ${num(progresso.coracoes)} ${progresso.coracoes === 1 ? 'coração' : 'corações'}.`;
+  mostrar('reviver');
+}
+function reviver(): void {
+  if (tela !== 'reviver' || naTela < 0.35 || !gastarCoracoes(progresso, partida.precoParaReviver)) return;
+  partida.reviver();
+  antes = { x: partida.estado.x, y: 0, d: partida.estado.distancia };
+  som.reviver();
+  salvar(progresso);
+  continuar();
+}
+
+const CAUSAS = { batida: 'Batida de frente.', alcancado: 'Dois tropeços seguidos: a corrupção te alcançou.', ataque: 'Um ataque te acertou.' };
+
+function terminar(): void {
+  const e = partida.estado, r = progresso.recorde;
+  const recorde = Math.floor(e.distancia) > r.distancia;
+  r.distancia = Math.max(r.distancia, Math.floor(e.distancia));
+  r.mortes = Math.max(r.mortes, partida.mortes);
+  r.bosses = Math.max(r.bosses, partida.bossesMortos);
+  el('fim-distancia').textContent = `${num(e.distancia)} m`;
+  el('fim-causa').textContent = recorde ? 'Novo recorde!' : `${CAUSAS[e.causa ?? 'batida']} Seu recorde é ${num(r.distancia)} m.`;
+  el('fim-numeros').innerHTML = ([['Inimigos', partida.mortes], ['Bosses', partida.bossesMortos], ['Moedas', partida.moedas]] as const).map(([k, v]) => `<div><dt>${k}</dt><dd>${num(v)}</dd></div>`).join('');
+  mostrar('fim');
+}
+
+// ---------- Controles ----------
+
 function acao(a: Acao): void {
   if (tela !== 'correndo') return;
-  agir(estado, a, pista, eventos);
+  agir(partida.estado, a, partida.pista, eventos);
   if (import.meta.env.MODE === 'teste') registro.push(a);
+}
+const registro: string[] = [];
+
+/** Ponto da tela do aparelho para ponto dentro do jogo. */
+function noJogo(x: number, y: number): [number, number] {
+  if (giro === 90) return [y, innerWidth - x];
+  if (giro === -90) return [innerHeight - y, x];
+  return [x, y];
+}
+function atirarEm(x: number, y: number, folga: number, soComAlvo = false): boolean {
+  if (tela !== 'correndo') return false;
+  const m = cena.mirar(...noJogo(x, y), folga, partida);
+  if (soComAlvo && m.alvo === null) return false;
+  partida.atirar(m.alvo, m.direcao, efeitos);
+  return true;
 }
 
 function comando(c: Comando): boolean {
   if (c === 'painel') { el('painel').hidden = !el('painel').hidden; return true; }
+  if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
+  if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
-    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else return false;
+    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else return false;
     return true;
   }
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
   if (document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLInputElement) return false;
   if (tela === 'menu') correr();
-  else if (tela === 'fim' && desdeOFim > 0.35) correr();
+  else if (tela === 'fim' && naTela > 0.4) correr();
   else if (tela === 'pausa') continuar();
+  else if (tela === 'reviver') reviver();
   return true;
 }
+
+// ---------- Tela e preferências ----------
 
 /** No celular, a pessoa escolhe a posição. Se o aparelho não acompanhar, giramos o jogo. */
 function ajustarTela(): void {
@@ -87,104 +229,232 @@ function ajustarTela(): void {
   jogo.classList.toggle('baixo', altura < 480);
   cena.redimensionar(largura, altura);
 }
-
 function escolherPosicao(p: Posicao): void {
   prefs.posicao = p;
   salvarPreferencias(prefs);
-  document.querySelectorAll<HTMLButtonElement>('[data-posicao]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.posicao === p)));
+  todos('[data-posicao]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.posicao === p)));
   ajustarTela();
 }
-
-function definirCalmo(v: boolean): void {
-  prefs.calmo = cena.calmo = v;
+function escolherPersonagem(id: IdPersonagem): void {
+  progresso.personagem = id;
+  salvar(progresso);
+  todos('[data-personagem]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.personagem === id)));
+  cena.vestir(id, progresso.arma);
+}
+function preferir(chave: 'calmo' | 'mudo', v: boolean): void {
+  prefs[chave] = v;
+  cena.calmo = prefs.calmo;
+  som.mudo = prefs.mudo;
+  el<HTMLInputElement>(chave).checked = v;
   salvarPreferencias(prefs);
-  document.querySelectorAll<HTMLInputElement>('[data-calmo]').forEach((c) => { c.checked = v; });
 }
 
-function terminar(): void {
-  desdeOFim = 0;
-  el('fim-distancia').textContent = `${Math.floor(estado.distancia).toLocaleString('pt-BR')} m`;
-  el('fim-causa').textContent = estado.causa === 'alcancado' ? 'Dois tropeços seguidos: a corrupção te alcançou.' : 'Batida de frente.';
-  mostrar('fim');
+// ---------- Placar ----------
+
+const ultimoTexto = new Map<string, string>();
+/** Só mexe na página quando o texto muda de verdade. */
+function escrever(id: string, texto: string, html = false): void {
+  if (ultimoTexto.get(id) === texto) return;
+  ultimoTexto.set(id, texto);
+  if (html) el(id).innerHTML = texto; else el(id).textContent = texto;
 }
+const barraDaFase = document.querySelector<HTMLElement>('#fase-barra i')!;
+const barraDaRecarga = document.querySelector<HTMLElement>('#municao .barra i')!;
+const NOMES = { obstaculos: 'Obstáculos', horda: 'Horda', boss: 'Boss' } as const;
+
+function placar(d: number): void {
+  const p = partida, e = p.estado;
+  escrever('distancia', `${num(d)} m`);
+  escrever('moedas', num(p.moedas));
+  const boss = p.fase === 'boss' && p.boss;
+  escrever('fase-nome', p.fase === 'comemorar' || p.fase === 'cartas' ? '' : `${NOMES[p.fase]}${p.volta ? ` ${p.volta + 1}` : ''}`);
+  el('fase-barra').classList.toggle('vida', !!boss);
+  barraDaFase.style.transform = `scaleX(${boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
+  const a = p.arma;
+  escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
+  el('municao').classList.toggle('recarregando', p.recarga > 0);
+  barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.tempoDeRecarga : 1})`;
+  escrever('mao', p.mao.map((c) => `<span class="${c.raridade}${c.id === 'escudo' && e.escudos === 0 || c.id === 'coracao-extra' && e.extras === 0 ? ' gasta' : ''}">${icone(c.id)}</span>`).join(''), true);
+  escrever('combo', p.combo > 1 ? `<b>${p.combo}×</b> moedas +${Math.round((p.bonus - 1) * 100)}%` : '', true);
+}
+
+let somDoAnuncio = 0;
+function anunciar(titulo: string, texto: string): void {
+  const a = el('anuncio');
+  a.innerHTML = `<strong>${titulo}</strong><span>${texto}</span>`;
+  a.classList.remove('entra');
+  void a.offsetWidth;
+  a.classList.add('entra');
+  somDoAnuncio++;
+}
+
+function reagir(): void {
+  for (const ev of eventos) {
+    cena.evento(ev, partida.estado);
+    if (ev === 'pulou') som.pular(); else if (ev === 'pousou') som.pousar(); else if (ev === 'deslizou') som.deslizar(); else if (ev === 'trocou') som.trocar();
+    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'escudo' || ev === 'renasceu') som.escudo(); else if (ev === 'morreu') som.morrer();
+  }
+  for (const f of efeitos) {
+    cena.efeito(f);
+    switch (f.tipo) {
+      case 'fase':
+        som.fase(f.fase === 'boss');
+        if (f.fase === 'obstaculos') anunciar(partida.volta ? `Volta ${partida.volta + 1}` : 'Corra!', partida.volta ? 'Mais rápido, com mais inimigos' : 'Desvie e suba nas plataformas');
+        else if (f.fase === 'horda') anunciar('Horda', 'Atire antes que eles ataquem');
+        else anunciar('Boss', 'Derrote-o para ter cartas melhores');
+        break;
+      case 'aviso': som.avisar(f.ataque); break;
+      case 'disparo': som.atirar(partida.arma.area > 0); break;
+      case 'vazio': if (mouseNovo) som.vazio(); break;
+      case 'recarregou': som.recarregou(); break;
+      case 'moeda': som.pegarMoeda(); break;
+      case 'acerto': som.acertar(); break;
+      case 'explosao': som.explodir(); break;
+      case 'morte': som.matar(); break;
+      case 'boss-morreu': som.bossMorreu(); ritmo = 0.2; break;
+      case 'boss-fugiu': anunciar('Ele fugiu', 'Você sobreviveu'); break;
+      default:
+    }
+  }
+  if (eventos.includes('morreu')) cair();
+  eventos.length = efeitos.length = 0;
+  mouseNovo = false;
+}
+let mouseNovo = false;
+
+// ---------- Quadro a quadro ----------
 
 let ultimo = performance.now();
 let quadros = 0, relogio = 0;
+
 function quadro(agora: number): void {
   const dt = Math.min(0.1, Math.max(0, (agora - ultimo) / 1000));
   ultimo = agora;
-  desdeOFim += dt;
+  naTela += dt;
   cena.medir(dt);
+  const e = partida.estado;
 
-  if (tela === 'correndo' || tela === 'menu') {
+  if (tela === 'correndo') {
+    if (partida.arma.automatica) {
+      const dedo = toques.mirando();
+      if (mouse.apertado) atirarEm(mouse.x, mouse.y, 30);
+      else if (dedo) atirarEm(dedo.x, dedo.y, 70);
+    }
     ritmo = Math.min(1, ritmo + dt / 0.9);
     acumulado += dt * ritmo;
-    if (tela === 'correndo') pista.garantirAte(estado.distancia + 220);
     while (acumulado >= DT) {
-      antes = { x: estado.x, y: estado.y, d: estado.distancia };
-      while (roteiro[0] && roteiro[0].tempo <= estado.tempo + 1e-9) agir(estado, roteiro.shift()!.acao, pista, eventos);
-      avancar(estado, pista, eventos);
+      antes = { x: e.x, y: e.y, d: e.distancia };
+      robo?.(partida);
+      partida.avancar(eventos, efeitos);
       acumulado -= DT;
     }
   }
-  for (const ev of eventos) cena.evento(ev, estado);
-  if (eventos.includes('morreu')) terminar();
-  eventos.length = 0;
+  if (eventos.length || efeitos.length) reagir();
+  if (tela === 'correndo' && partida.fase === 'cartas') oferecerCartas();
+  if (tela === 'caindo' && naTela > 0.85) perguntar();
+  if (tela === 'reviver') {
+    const k = Math.min(1, naTela / AJUSTES.reviver.segundosParaDecidir);
+    el('reviver-barra').style.transform = `scaleX(${k})`;
+    escrever('reviver-porcento', `Deletando ${Math.floor(k * 100)}%`);
+    if (k >= 1) terminar();
+  }
 
-  const parado = tela === 'pausa';
-  const k = estado.vivo ? acumulado / DT : 1;
-  const d = antes.d + (estado.distancia - antes.d) * k;
-  cena.desenhar(estado, pista, antes.x + (estado.x - antes.x) * k, antes.y + (estado.y - antes.y) * k, d, parado ? 0 : dt, estado.vivo && !parado, tela === 'menu');
-  if (tela === 'correndo') el('distancia').textContent = `${Math.floor(d).toLocaleString('pt-BR')} m`;
+  const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver';
+  const vitrine = tela === 'menu' || (tela === 'loja' && voltarPara === 'menu');
+  const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
+  const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
+  cena.desenhar(partida, x, y, d, parado ? 0 : dt, e.vivo && tela === 'correndo', vitrine);
+
+  if (tela === 'correndo') {
+    placar(d);
+    if (!celular) {
+      const m = cena.mirar(mouse.x, mouse.y, 30, partida);
+      el('mira').style.transform = `translate(${mouse.x}px, ${mouse.y}px)`;
+      el('mira').classList.toggle('no-alvo', m.dentro);
+    }
+  }
 
   quadros++; relogio += dt;
   if (relogio >= 0.5) {
     if (!el('painel').hidden) {
       const { calls, triangles } = cena.renderer.info.render;
-      el('painel').textContent = `${Math.round(quadros / relogio)} fps · ${velocidadeEm(d).toFixed(1)} m/s · ${calls} desenhos · ${Math.round(triangles / 1000)} mil triângulos · escala ${cena.escalaAtual} · pista ${pista.seed}`;
+      el('painel').textContent = `${Math.round(quadros / relogio)} fps · ${velocidadeEm(d).toFixed(1)} m/s · ${calls} desenhos · ${Math.round(triangles / 1000)} mil triângulos · escala ${cena.escalaAtual} · partida ${partida.seed}`;
     }
     quadros = relogio = 0;
   }
 }
 
+// ---------- Ligações ----------
+
 ouvirTeclado(acao, comando);
-ouvirToque(jogo, () => giro, acao);
-el('correr').addEventListener('click', correr);
-el('de-novo').addEventListener('click', () => { if (desdeOFim > 0.35) correr(); });
-el('continuar').addEventListener('click', continuar);
-el('recomecar').addEventListener('click', correr);
-el('pausar').addEventListener('click', pausar);
-document.querySelectorAll<HTMLButtonElement>('[data-posicao]').forEach((b) => b.addEventListener('click', () => escolherPosicao(b.dataset.posicao as Posicao)));
-document.querySelectorAll<HTMLInputElement>('[data-calmo]').forEach((c) => c.addEventListener('change', () => definirCalmo(c.checked)));
-document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+const toques = ouvirToque(jogo, {
+  girado: () => giro,
+  agir: acao,
+  encostar: (x, y) => { mouseNovo = true; return atirarEm(x, y, 46, true); },
+  tocar: (x, y) => { mouseNovo = true; atirarEm(x, y, 46); },
+});
+window.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') { mouse.x = ev.clientX; mouse.y = ev.clientY; } });
+jogo.addEventListener('pointerdown', (ev) => {
+  som.acordar();
+  if (ev.pointerType !== 'mouse' || ev.button !== 0 || tela !== 'correndo' || (ev.target as HTMLElement).closest('button')) return;
+  ev.preventDefault();
+  mouse.x = ev.clientX; mouse.y = ev.clientY;
+  mouse.apertado = mouseNovo = true;
+  atirarEm(mouse.x, mouse.y, 30);
+});
+window.addEventListener('pointerup', () => { mouse.apertado = false; });
+
+const clicar = (id: string, fn: () => void) => el(id).addEventListener('click', fn);
+clicar('correr', correr);
+clicar('de-novo', () => { if (naTela > 0.4) correr(); });
+clicar('continuar', continuar);
+clicar('recomecar', correr);
+clicar('pausar', pausar);
+clicar('reviver', reviver);
+clicar('desistir', terminar);
+clicar('abrir-loja', () => abrirLoja());
+clicar('fechar-loja', fecharLoja);
+todos('[data-loja]').forEach((b) => b.addEventListener('click', () => abrirLoja()));
+todos('[data-menu]').forEach((b) => b.addEventListener('click', irParaMenu));
+todos('[data-aba]').forEach((b) => b.addEventListener('click', () => { loja.aba = b.dataset.aba as Aba; el('prateleira').scrollTop = 0; desenharLoja(); }));
+todos('[data-posicao]').forEach((b) => b.addEventListener('click', () => escolherPosicao(b.dataset.posicao as Posicao)));
+el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
+el('personagens').innerHTML = PERSONAGENS.map((p) => `<button type="button" data-personagem="${p.id}">${p.nome}</button>`).join('');
+todos('[data-personagem]').forEach((b) => b.addEventListener('click', () => escolherPersonagem(b.dataset.personagem as IdPersonagem)));
+for (const k of ['calmo', 'mudo'] as const) el(k).addEventListener('change', () => preferir(k, el<HTMLInputElement>(k).checked));
+todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } });
 window.addEventListener('blur', pausar);
 window.addEventListener('resize', ajustarTela);
-window.addEventListener('contextmenu', (ev) => { if (celular) ev.preventDefault(); });
+window.addEventListener('contextmenu', (ev) => { if (celular || tela === 'correndo') ev.preventDefault(); });
 
 jogo.classList.toggle('celular', celular);
-definirCalmo(prefs.calmo);
+preferir('calmo', prefs.calmo);
+preferir('mudo', prefs.mudo);
+escolherPersonagem(progresso.personagem);
 escolherPosicao(prefs.posicao);
 mostrar('menu');
 cena.renderer.setAnimationLoop(quadro);
 
 // Só para os testes automáticos: fica fora da versão publicada.
 if (import.meta.env.MODE === 'teste') {
-  const { atravessar } = await import('./sim/robo');
+  const { JogadorRobo } = await import('./sim/jogador-robo');
   Object.assign(window, { __jogo: {
-    get estado() { return estado; }, get tela() { return tela; }, get pista() { return pista; }, get giro() { return giro; },
-    renderer: cena.renderer, registro,
-    correrCom(seed: number) { correr(); pista = new Pista(seed); },
-    /** O robô joga até `ate`; a parte antes de `de` passa num instante. */
-    robo(seed: number, de: number, ate: number) {
-      const acoes = atravessar(new Pista(seed), ate).acoes;
-      this.correrCom(seed);
-      pista.garantirAte(de + 220);
-      while (estado.vivo && estado.distancia < de) {
-        while (acoes[0] && acoes[0].tempo <= estado.tempo + 1e-9) agir(estado, acoes.shift()!.acao, pista, []);
-        avancar(estado, pista, []);
-      }
-      antes = { x: estado.x, y: estado.y, d: estado.distancia };
-      roteiro = acoes;
+    get tela() { return tela; }, get giro() { return giro; }, get partida() { return partida; }, get anuncios() { return somDoAnuncio; },
+    progresso, registro, ARMAS, renderer: cena.renderer,
+    desenharLoja, mostrarSaldo, mirar: (x: number, y: number, f: number) => cena.mirar(x, y, f, partida),
+    /** Começa uma partida escolhida; o robô joga até `parar` devolver true, num instante. */
+    ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true) {
+      correr();
+      partida = novaPartida(seed);
+      const r = new JogadorRobo(pontaria);
+      const ev: Evento[] = [], ef: Efeito[] = [];
+      while (partida.estado.vivo && !parar(partida)) { r.jogar(partida, ev, ef); partida.avancar(ev, ef); ev.length = ef.length = 0; }
+      antes = { x: partida.estado.x, y: partida.estado.y, d: partida.estado.distancia };
+      robo = continuarSozinho ? (p) => { if (p.fase !== 'cartas') r.jogar(p, eventos, efeitos); } : null;
+      return partida.estado.tempo;
     },
+    soltarRobo() { robo = null; },
   } });
 }
