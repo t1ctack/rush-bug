@@ -78,6 +78,8 @@ export interface Equipamento {
   nivelDaMoto?: number;
   /** O que o personagem traz: balas a mais no pente e batidas que ele aguenta. */
   vantagem?: { pente?: number; vidas?: number };
+  /** Tutorial: sem fases, sem ataques e com a pista vazia. Quem conduz é o Treino. */
+  treino?: boolean;
 }
 
 const ID_BOSS = 1;
@@ -139,7 +141,7 @@ export class Partida {
   private escudoVolta = 0;
 
   constructor(readonly seed: number, private readonly equipamento: Equipamento) {
-    this.pista = new Pista(seed);
+    this.pista = new Pista(seed, equipamento.treino);
     this.r = new Aleatorio(seedPara(seed, 'inimigos'));
     this.rCartas = new Aleatorio(seedPara(seed, 'cartas'));
     const arma = armaNoNivel(equipamento.arma, equipamento.nivelDaArma), v = equipamento.vantagem;
@@ -361,10 +363,13 @@ export class Partida {
     Object.assign(e, { voando: true, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0, protegido: AJUSTES.protecao.voo });
     this.bateria = 1;
     this.esquecerAtaques();
-    this.pista.criarCeu(e.distancia, e.distancia + velocidadeEm(e.distancia) * (this.duracaoDoVoo + 1));
+    if (!this.equipamento.treino) this.pista.criarCeu(e.distancia, e.distancia + velocidadeEm(e.distancia) * (this.duracaoDoVoo + 1));
     efeitos.push({ tipo: 'decolou' });
     return true;
   }
+
+  /** Encerra o voo no próximo passo. */
+  descer(): void { if (this.estado.voando) this.bateria = 0; }
 
   private pousar(): void {
     const e = this.estado;
@@ -426,6 +431,9 @@ export class Partida {
     this.inimigos.push({ id: this.proximoId++, tipo, vida, vidaMaxima: vida, casa, x: lado * 13, y: this.altitude + casa.y + 5, z: casa.z + 14, nasceu: t, saindo: false, ataque: null, proximo: t + 1.5 + this.r.proximo() * 1.2, ferido: -9 });
   }
 
+  /** Traz alguns drones de uma vez, para treinar a mira. */
+  chamarInimigos(quantos: number): void { for (let k = 0; k < quantos; k++) this.nascer(); }
+
   /** Só marca o ataque se a pessoa ainda tiver por onde escapar. */
   private tentar(novos: Ataque[]): boolean {
     const e = this.estado;
@@ -449,7 +457,7 @@ export class Partida {
   private moverInimigos(dt: number, efeitos: Efeito[]): void {
     const t = this.estado.tempo;
     const d = dificuldade(this.volta);
-    const lutando = this.fase === 'obstaculos' || this.fase === 'horda';
+    const treino = this.equipamento.treino, lutando = !treino && (this.fase === 'obstaculos' || this.fase === 'horda');
 
     const voando = this.estado.voando;
     this.altitude += ((voando ? AJUSTES.voo.altitude - 0.6 : 0) - this.altitude) * (1 - Math.exp(-3.5 * dt));
@@ -467,7 +475,7 @@ export class Partida {
 
     for (const i of this.inimigos) {
       const a = i.ataque;
-      if (!i.saindo && (t - i.nasceu > INIMIGOS[i.tipo].permanencia || !lutando) && !a) i.saindo = true;
+      if (!treino && !i.saindo && (t - i.nasceu > INIMIGOS[i.tipo].permanencia || !lutando) && !a) i.saindo = true;
       if (a?.tipo === 'mergulho' && !a.cancelado && t > a.de - 0.42) {
         // Mergulha para a faixa marcada e some atrás do jogador.
         const faixa = a.faixas.indexOf(true) - 1;
@@ -581,6 +589,7 @@ export class Partida {
   }
 
   private cuidarDasFases(efeitos: Efeito[]): void {
+    if (this.equipamento.treino) return;
     const e = this.estado, { fases, pista } = AJUSTES;
     if (this.anunciar) { efeitos.push({ tipo: 'fase', fase: this.anunciar }); this.anunciar = null; }
     const passou = e.tempo - this.inicioDaFase;

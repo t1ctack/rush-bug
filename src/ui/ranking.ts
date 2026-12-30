@@ -3,7 +3,8 @@ import { personagemPorId } from '../config/personagens';
 import type { Conta } from '../dados/conta';
 import type { Linha, Nuvem, Placar } from '../nuvem/tipos';
 import { CAUSA_DA_FALTA, ficha } from './conta';
-import { icone } from './icones';
+import { ehAdm } from '../config/adm';
+import { coroa, icone } from './icones';
 
 const n = (v: number) => v.toLocaleString('pt-BR');
 const valor = (l: Linha, p: Placar) => (p === 'distancia' ? `${n(l.distancia)} m` : n(l[p]));
@@ -73,7 +74,7 @@ export class TelaDoRanking {
       const minha = l.lugar ? `Você está em <b>${l.lugar > LIMITES.posicaoMaxima ? `mais de ${LIMITES.posicaoMaxima}º` : `${l.lugar}º`}</b> lugar.` : this.conta.perfil ? 'Você ainda não pontuou aqui. Corra para entrar na lista.' : 'Entre com sua conta, no menu, para aparecer aqui.';
       this.alvo.innerHTML = `<p class="minha">${minha}</p><ol class="colocados">${l.linhas.map((x, i) => {
         const aberto = this.aberto === x.uid;
-        return `<li${x.uid === this.conta.uid ? ' class="eu"' : ''}><button type="button" data-uid="${x.uid}" aria-expanded="${aberto}"><span class="lugar">${i + 1}</span>${icone(x.personagem)}<strong>${x.apelido}</strong><b>${valor(x, p)}</b></button>${aberto
+        return `<li${x.uid === this.conta.uid ? ' class="eu"' : ''}><button type="button" data-uid="${x.uid}" aria-expanded="${aberto}"><span class="lugar">${i + 1}</span>${icone(x.personagem)}<strong><span>${x.apelido}</span>${ehAdm(x.uid) ? coroa() : ''}</strong><b>${valor(x, p)}</b></button>${aberto
           ? ficha([['Corre com', personagemPorId(x.personagem).nome], ['Recorde', `${n(x.distancia)} m`], ['Inimigos numa corrida', n(x.mortes)], ['Bosses numa corrida', n(x.bosses)], ['Inimigos no total', n(x.totalMortes)], ['Corridas', n(x.corridas)]]) : ''}</li>`;
       }).join('')}</ol>${l.temMais ? `<div><button type="button" class="segundo" data-faz="mais"${this.estado === 'buscando' ? ' disabled' : ''}>Ver mais</button></div>` : ''}`;
     }

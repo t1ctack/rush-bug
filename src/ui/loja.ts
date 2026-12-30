@@ -4,6 +4,7 @@ import { CORACOES, MOTOS } from '../config/loja';
 import { duracaoDoVoo, NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, RESGATE, type IdPersonagem } from '../config/personagens';
 import { comprarArma, comprarCoracoes, comprarMotos, melhorarCarta, melhorarMoto, resgatar, type Progresso } from '../dados/progresso';
+import { ajustar, tudoDoZero, tudoNoMaximo } from '../dados/teste';
 import { icone } from './icones';
 
 export type Aba = 'personagens' | 'armas' | 'moto' | 'cartas' | 'coracoes';
@@ -13,12 +14,13 @@ const niveis = (nivel: number, max: number) => `<span class="niveis" role="img" 
 /** A loja lê os preços da configuração e só mexe no progresso pelas funções de compra. */
 export class Loja {
   aba: Aba = 'armas';
+  private get progresso(): Progresso { return this.dono(); }
 
-  constructor(private readonly alvo: HTMLElement, private readonly progresso: Progresso, private readonly mudou: (comprou: boolean) => void) {
+  constructor(private readonly alvo: HTMLElement, private readonly dono: () => Progresso, private readonly testando: () => boolean, private readonly mudou: (comprou: boolean) => void) {
     alvo.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-acao]');
       if (!b || b.getAttribute('aria-disabled') === 'true') return;
-      const { acao, id = '' } = b.dataset;
+      const { acao, id = '' } = b.dataset, progresso = this.progresso;
       let comprou = false;
       if (acao === 'equipar') progresso.arma = id as IdArma;
       else if (acao === 'correr-com') progresso.personagem = id as IdPersonagem;
@@ -28,7 +30,9 @@ export class Loja {
       else if (acao === 'moto') comprou = melhorarMoto(progresso);
       else if (acao === 'motos') comprou = comprarMotos(progresso, Number(id));
       else if (acao === 'coracoes') comprou = comprarCoracoes(progresso, Number(id));
-      const foco = `[data-acao="${acao}"][data-id="${id}"]`;
+      else if (acao === 'ajustar' && this.testando()) ajustar(progresso, id, b.dataset.passo === '1' ? 1 : -1);
+      else if (acao === 'tudo' && this.testando()) Object.assign(progresso, id === 'maximo' ? tudoNoMaximo() : tudoDoZero(progresso.personagem));
+      const foco = `[data-acao="${acao}"][data-id="${id}"]${b.dataset.passo ? `[data-passo="${b.dataset.passo}"]` : ''}`;
       this.desenhar();
       alvo.querySelector<HTMLElement>(foco)?.focus({ preventScroll: true });
       this.mudou(comprou);
@@ -40,9 +44,18 @@ export class Loja {
     return `<button type="button" class="comprar" data-acao="${acao}" data-id="${id}" aria-disabled="${falta > 0}"><span>${texto}</span><b>${icone('moeda')}${n(preco)}</b></button>${falta > 0 ? `<small>Faltam ${n(falta)}</small>` : ''}`;
   }
 
+  /** Modo teste do ADM: sobe e desce sem pagar. */
+  private passos(alvo: string, valor: string): string {
+    if (!this.testando()) return '';
+    return `<div class="passos"><button type="button" data-acao="ajustar" data-id="${alvo}" data-passo="-1" aria-label="Diminuir">−</button><span>${valor}</span><button type="button" data-acao="ajustar" data-id="${alvo}" data-passo="1" aria-label="Aumentar">+</button></div>`;
+  }
+  private topoDoTeste(): string {
+    return this.testando() ? `<div class="teste"><span>${icone('coroa')}Modo teste</span><button type="button" class="segundo" data-acao="tudo" data-id="maximo">Tudo no máximo</button><button type="button" class="segundo" data-acao="tudo" data-id="zero">Tudo do zero</button></div>` : '';
+  }
+
   desenhar(): void {
     const topo = this.alvo.scrollTop;
-    this.alvo.innerHTML = this.aba === 'personagens' ? this.personagens() : this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
+    this.alvo.innerHTML = this.topoDoTeste() + (this.aba === 'personagens' ? this.personagens() : this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes());
     this.alvo.scrollTop = topo;
   }
 
@@ -53,7 +66,7 @@ export class Loja {
       const falta = [fm > 0 ? `${n(fm)} ${fm === 1 ? 'moeda' : 'moedas'}` : '', fc > 0 ? `${n(fc)} ${fc === 1 ? 'coração' : 'corações'}` : ''].filter(Boolean).join(' e ');
       return `<article class="pessoa ${livre ? '' : 'presa'} ${p.personagem === c.id && livre ? 'equipada' : ''}"><div class="desenho">${icone(c.id)}</div><div class="texto"><h3>${c.nome}</h3><span class="selo ${c.raridade}">${r.nome}</span><p><b>${c.vantagem.nome}.</b> ${c.vantagem.texto}.</p></div>
         <div class="acao">${livre ? (p.personagem === c.id ? '<span class="emuso">Correndo com você</span>' : `<button type="button" class="segundo" data-acao="correr-com" data-id="${c.id}">Usar</button>`)
-        : `<button type="button" class="comprar" data-acao="resgatar" data-id="${c.id}" aria-disabled="${!!falta}"><span>Resgatar</span><b>${icone('moeda')}${n(r.moedas)}</b><b class="vidas">${icone('coracao')}${n(r.coracoes)}</b></button>${falta ? `<small>Faltam ${falta}</small>` : ''}`}</div></article>`;
+        : `<button type="button" class="comprar" data-acao="resgatar" data-id="${c.id}" aria-disabled="${!!falta}"><span>Resgatar</span><b>${icone('moeda')}${n(r.moedas)}</b><b class="vidas">${icone('coracao')}${n(r.coracoes)}</b></button>${falta ? `<small>Faltam ${falta}</small>` : ''}`}${this.passos(`personagem:${c.id}`, livre ? 'Livre' : 'Preso')}</div></article>`;
     }).join('')}`;
   }
 
@@ -65,7 +78,7 @@ export class Loja {
       const linha = (nome: string, x: number, y: number | undefined, un = '') => `<div><dt>${nome}</dt><dd>${n(x)}${un}${y !== undefined && n(y) !== n(x) ? ` <em>${n(y)}${un}</em>` : ''}</dd></div>`;
       return `<article class="${p.arma === a.id ? 'equipada' : ''}"><div class="desenho">${icone(a.id)}</div><div class="texto"><h3>${a.nome}</h3>${tem ? niveis(nivel, NIVEL_MAXIMO) : ''}<p>${a.descricao}</p>
         <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Cooldown', agora.resfriamento, depois?.resfriamento, ' s')}</dl></div>
-        <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(a.id, nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}</div></article>`;
+        <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(a.id, nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}${this.passos(`arma:${a.id}`, tem ? `Nível ${nivel}` : 'Sem ela')}</div></article>`;
     }).join('');
   }
 
@@ -74,7 +87,7 @@ export class Loja {
     return `<p class="explica">Cada voo gasta uma moto. Elas acumulam sem limite e você chama quando quiser, menos na luta com o boss.</p>${MOTOS.pacotes.map((k, i) => `<article class="vida garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 moto' : `${k.quantos} motos`}</h3></div><div class="acao">${this.preco('motos', i, 'Comprar', k.preco)}</div></article>`).join('')}
       <article class="garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>Bateria</h3>${niveis(nivel, NIVEL_MAXIMO_MOTO)}<p>Melhoria permanente: toda moto passa a voar por mais tempo.</p>
       <dl><div><dt>Tempo de voo</dt><dd>${duracaoDoVoo(nivel)} s${maximo ? '' : ` <em>${duracaoDoVoo(nivel + 1)} s</em>`}</dd></div></dl></div>
-      <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('moto', 'bateria', 'Melhorar', precoDaMoto(nivel))}</div></article>`;
+      <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('moto', 'bateria', 'Melhorar', precoDaMoto(nivel))}${this.passos('moto:', `Nível ${nivel}`)}</div></article>`;
   }
 
   private cartas(): string {
@@ -83,7 +96,7 @@ export class Loja {
       const nivel = p.cartas[c.id], maximo = nivel >= NIVEL_MAXIMO_CARTA;
       return `<article><div class="desenho">${icone(c.id)}</div><div class="texto"><h3>${c.nome}</h3>${niveis(nivel, NIVEL_MAXIMO_CARTA)}<p>${c.historia}</p>
         <ul>${(Object.keys(RARIDADES) as Raridade[]).map((r) => `<li class="${r}"><b>${RARIDADES[r]}</b> ${c.efeito(forcaDa(c.id, r, nivel))}</li>`).join('')}</ul></div>
-        <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('carta', c.id, 'Melhorar', precoDaCarta(nivel))}</div></article>`;
+        <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('carta', c.id, 'Melhorar', precoDaCarta(nivel))}${this.passos(`carta:${c.id}`, `Nível ${nivel}`)}</div></article>`;
     }).join('')}`;
   }
 

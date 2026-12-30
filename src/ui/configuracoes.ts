@@ -1,4 +1,5 @@
 import { NOME_DA_QUALIDADE, type Qualidade } from '../config/graficos';
+import { blocoDeInstalar } from './instalar';
 import type { Preferencias } from './preferencias';
 
 export type Secao = 'graficos' | 'som' | 'controles' | 'ajuda' | 'creditos';
@@ -21,7 +22,7 @@ const AJUDA: readonly (readonly [string, string])[] = [
 export class Configuracoes {
   secao: Secao = 'graficos';
 
-  constructor(private readonly alvo: HTMLElement, private readonly prefs: Preferencias, private readonly celular: boolean, private readonly nivel: () => Qualidade, mudou: (chave: keyof Preferencias) => void) {
+  constructor(private readonly alvo: HTMLElement, private readonly prefs: Preferencias, private readonly celular: boolean, private readonly nivel: () => Qualidade, private readonly podeTreinar: () => boolean, mudou: (chave: keyof Preferencias) => void) {
     alvo.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('button[data-pref]');
       if (!b) return;
@@ -42,7 +43,7 @@ export class Configuracoes {
   }
 
   desenhar(): void {
-    this.alvo.innerHTML = { graficos: () => this.graficos(), som: () => this.som(), controles: () => this.controles(), ajuda: () => `<div class="ajuda">${AJUDA.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`, creditos: () => this.creditos() }[this.secao]();
+    this.alvo.innerHTML = { graficos: () => this.graficos(), som: () => this.som(), controles: () => this.controles(), ajuda: () => `${this.podeTreinar() ? '<div class="treinar"><button type="button" class="principal" data-treinar>Fazer o tutorial</button></div>' : ''}${blocoDeInstalar()}<div class="ajuda">${AJUDA.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`, creditos: () => this.creditos() }[this.secao]();
   }
 
   private opcoes(chave: 'grafico' | 'posicao', lista: readonly (readonly [string, string, string])[]): string {
@@ -74,7 +75,7 @@ export class Configuracoes {
     return this.celular ? toque + pc : pc + toque;
   }
   private creditos(): string {
-    return `<div class="autor"><h3>Rush Bug</h3><p>Um jogo criado por</p><strong>Luis Felipe</strong><a href="https://github.com/t1ctack" target="_blank" rel="noopener">github.com/t1ctack</a></div>
-      <h3>Feito com</h3>${linhas([['three.js', 'mrdoob e colaboradores, licença MIT'], ['Blender', 'modelagem dos personagens, dos inimigos e da cidade'], ['Mesh2Motion', 'esqueleto e animações, Scott Petrovic e colaboradores, CC0'], ['Firebase', 'login e ranking, Google, licença Apache 2.0'], ['Jersey 10', 'fonte do jogo, The Soft Type Project Authors, licença OFL'], ['Lilita One', 'letreiros da cidade, Juan Montoreano, licença OFL']])}`;
+    const links = [['Instagram', '@luhisfelipe', 'https://www.instagram.com/luhisfelipe/'], ['YouTube', '@t1ctack', 'https://www.youtube.com/@t1ctack'], ['GitHub', 't1ctack', 'https://github.com/t1ctack']] as const;
+    return `<div class="autor"><h3>Rush Bug</h3><p>Um jogo criado por</p><strong>Luis Felipe</strong><div class="redes">${links.map(([rede, nome, url]) => `<a href="${url}" target="_blank" rel="noopener"><b>${rede}</b><span>${nome}</span></a>`).join('')}</div></div>`;
   }
 }

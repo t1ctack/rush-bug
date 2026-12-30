@@ -2,7 +2,8 @@ import { apelidoValido, LIMITES } from '../config/limites';
 import { personagemPorId } from '../config/personagens';
 import type { Conta } from '../dados/conta';
 import { ApelidoEmUso, Desistiu, JanelaBloqueada, type CorridaFeita, type Nuvem } from '../nuvem/tipos';
-import { icone } from './icones';
+import { ehAdm } from '../config/adm';
+import { coroa, icone } from './icones';
 
 const n = (v: number) => v.toLocaleString('pt-BR');
 const tempo = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -19,7 +20,7 @@ export class TelaDaConta {
   private digitado = '';
 
   /** `ligar` carrega o serviço de contas; null quando ele não existe nesta versão. */
-  constructor(private readonly alvo: HTMLElement, private readonly conta: Conta, private readonly ligar: (() => Promise<Nuvem>) | null) {
+  constructor(private readonly alvo: HTMLElement, private readonly conta: Conta, private readonly ligar: (() => Promise<Nuvem>) | null, private readonly teste: { ligado(): boolean; trocar(): void }) {
     alvo.addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-faz]'); if (b) void this.fazer(b.dataset.faz!); });
     alvo.addEventListener('submit', (ev) => { ev.preventDefault(); void this.enviarApelido(new FormData(ev.target as HTMLFormElement).get('apelido') as string); });
     alvo.addEventListener('input', (ev) => { this.digitado = (ev.target as HTMLInputElement).value; });
@@ -55,6 +56,7 @@ export class TelaDaConta {
   private async fazer(o: string): Promise<void> {
     const c = this.conta;
     if (o === 'entrar') await this.tentar(async () => { await (await this.ligar!()).entrar(); }, 'Não deu para entrar. Confira a conexão e tente de novo.');
+    else if (o === 'teste') { if (ehAdm(c.uid)) this.teste.trocar(); this.desenhar(); }
     else if (o === 'renomear') { this.renomeando = true; this.digitado = c.perfil!.apelido; this.aviso = ''; this.desenhar(); this.alvo.querySelector<HTMLInputElement>('.campo')?.select(); }
     else if (o === 'cancelar') { this.renomeando = false; this.confirmando = null; this.aviso = ''; this.desenhar(); }
     else if (o === 'sair') {
@@ -95,6 +97,12 @@ export class TelaDaConta {
     if (foco) { const i = this.alvo.querySelector<HTMLInputElement>('.campo'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
   }
 
+  /** Só aparece na conta do ADM. */
+  private modoTeste(): string {
+    const l = this.teste.ligado();
+    return `<div class="teste"><div><h4>Modo teste</h4><p class="dica">${l ? 'Tudo liberado, com moedas, corações e motos sem fim. Suba e desça os níveis na loja. Estas corridas não entram no ranking.' : 'Desligado. Você joga com o seu progresso, e as corridas contam no ranking.'}</p></div><button type="button" class="segundo" data-faz="teste">${l ? 'Desligar' : 'Ligar'}</button></div>`;
+  }
+
   private dentro(trava: string): string {
     const c = this.conta, p = c.perfil!;
     const situacao = c.recusou ? 'O servidor não aceitou uma gravação. Seu progresso voltou ao último ponto salvo.' : c.semConexao ? `Sem conexão. ${c.pendentes ? `${c.pendentes} ${c.pendentes === 1 ? 'corrida espera' : 'corridas esperam'} para subir.` : 'Tudo está guardado neste aparelho.'}` : 'Progresso salvo na conta.';
@@ -103,9 +111,9 @@ export class TelaDaConta {
       : this.confirmando === 'sair' ? `<div class="recado"><h3>Sair agora?</h3><p>A última parte do progresso ainda não subiu, por falta de conexão. Saindo agora, ela se perde.</p><div class="acoes"><button type="button" class="segundo perigo" data-faz="sair">Sair mesmo assim</button><button type="button" class="segundo" data-faz="cancelar">Ficar</button></div></div>`
       : this.renomeando ? this.campo(this.ocupado ? 'Salvando' : 'Salvar', true)
       : `${this.recado()}<div class="acoes"><button type="button" class="segundo" data-faz="renomear"${trava}>Trocar apelido</button><button type="button" class="segundo" data-faz="sair"${trava}>Sair da conta</button><button type="button" class="segundo perigo" data-faz="apagar"${trava}>Apagar conta</button></div>`;
-    return `<div class="perfil"><div class="topo">${icone(p.personagem)}<div><h3>${p.apelido}</h3><p class="dica">${personagemPorId(p.personagem).nome}. ${situacao}</p></div></div>
+    return `<div class="perfil"><div class="topo">${icone(p.personagem)}<div><h3>${p.apelido}${ehAdm(c.uid) ? coroa() : ''}</h3><p class="dica">${personagemPorId(p.personagem).nome}. ${situacao}</p></div></div>
       ${ficha([['Recorde', `${n(p.distancia)} m`], ['Inimigos numa corrida', n(p.mortes)], ['Bosses numa corrida', n(p.bosses)], ['Inimigos no total', n(p.totalMortes)], ['Corridas', n(p.corridas)]])}
-      ${linhas ? `<h4>Últimas corridas</h4><table class="partidas"><thead><tr><th>Dia</th><th>Distância</th><th>Inimigos</th><th>Bosses</th><th class="some">Moedas</th><th class="some">Tempo</th></tr></thead><tbody>${linhas}</tbody></table>` : ''}${fim}</div>`;
+      ${linhas ? `<h4>Últimas corridas</h4><table class="partidas"><thead><tr><th>Dia</th><th>Distância</th><th>Inimigos</th><th>Bosses</th><th class="some">Moedas</th><th class="some">Tempo</th></tr></thead><tbody>${linhas}</tbody></table>` : ''}${ehAdm(c.uid) ? this.modoTeste() : ''}${fim}</div>`;
   }
 }
 

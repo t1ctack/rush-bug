@@ -1,0 +1,35 @@
+import { LICOES, type Gesto, type IdLicao, type Treino } from '../sim/treino';
+import { icone } from './icones';
+
+/** [cor, título, no celular, no computador] */
+const TEXTOS: Record<IdLicao, readonly [string, string, string, string]> = {
+  lados: ['claro', 'Troque de faixa', 'Deslize o dedo para a esquerda e para a direita.', 'Aperte A para a esquerda e D para a direita.'],
+  pular: ['pular', 'Amarelo: pule', 'Deslize para cima.', 'Aperte W.'],
+  abaixar: ['abaixar', 'Ciano: passe por baixo', 'Deslize para baixo.', 'Aperte S.'],
+  desviar: ['desviar', 'Vermelho: desvie', 'Deslize para um lado livre.', 'Vá para um lado livre com A ou D.'],
+  subir: ['subir', 'Verde: pode subir', 'Siga reto pela rampa e pegue as moedas.', 'Siga reto pela rampa e pegue as moedas.'],
+  atirar: ['claro', 'Derrube os inimigos', 'Toque neles para atirar. Sem balas, a arma esfria e recarrega sozinha.', 'Mire com o mouse e clique. Sem balas, a arma esfria e recarrega sozinha.'],
+  voar: ['claro', 'Chame a moto', 'Toque no botão dela. Cada voo gasta uma moto, menos este.', 'Aperte E. Cada voo gasta uma moto, menos este.'],
+  ceu: ['claro', 'No céu são três alturas', 'Deslize para cima e para baixo.', 'W sobe e S desce.'],
+};
+const TECLAS: Record<Gesto, string> = { esquerda: 'A', direita: 'D', pular: 'W', abaixar: 'S', atirar: 'Clique', voar: 'E' };
+const GIRO: Partial<Record<Gesto, number>> = { esquerda: -90, direita: 90, pular: 0, abaixar: 180 };
+
+/** Mostra a lição atual e o gesto que falta. Só mexe na página quando algo muda. */
+export class TelaDaLicao {
+  private ultimo = '';
+  constructor(private readonly jogo: HTMLElement, private readonly caixa: HTMLElement, private readonly gesto: HTMLElement, private readonly celular: boolean) {}
+
+  mostrar(t: Treino | null): void {
+    const chave = t ? `${t.licao}|${[...t.feitos].join()}|${t.errou}|${t.congelado}|${t.pede.join()}` : '';
+    if (chave === this.ultimo) return;
+    this.ultimo = chave;
+    if (!t) { delete this.jogo.dataset.licao; return; }
+    this.jogo.dataset.licao = t.licao;
+    const [cor, titulo, toque, teclado] = TEXTOS[t.licao];
+    this.caixa.dataset.cor = cor;
+    this.caixa.innerHTML = `<span class="pontos" role="img" aria-label="Lição ${t.indice + 1} de ${LICOES.length}">${LICOES.map((_, i) => `<i${i < t.indice ? ' class="feito"' : i === t.indice ? ' class="agora"' : ''}></i>`).join('')}</span><strong>${t.errou ? 'Quase! De novo' : titulo}</strong><p>${t.errou ? `${titulo}. ` : ''}${this.celular ? toque : teclado}</p>`;
+    this.gesto.classList.toggle('parado', t.congelado);
+    this.gesto.innerHTML = t.pede.map((g) => `<span class="${t.feitos.has(g) ? 'feito ' : ''}${this.celular ? `dedo ${g}` : 'tecla'}">${this.celular ? (g in GIRO ? '<i></i>' : '') : `<kbd>${TECLAS[g]}</kbd>`}${g in GIRO ? `<b style="rotate:${GIRO[g]}deg">${icone('seta')}</b>` : ''}</span>`).join('');
+  }
+}

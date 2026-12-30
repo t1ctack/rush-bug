@@ -5,7 +5,21 @@
 <title>Rush Bug</title>
 <meta name="claude:search" content="Rush Bug, protótipo jogável: corrida infinita 3D em três faixas com tiro e roguelike, em São Paulo e numa cidade neon que se desfazem. O jogador desvia, sobe em plataformas, voa numa moto, atira em inimigos voadores, enfrenta bosses, escolhe cartas e melhora armas na loja. Teclado e mouse ou toque, em pé ou deitado. Endless runner shooter, 3D browser game prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1b1f5e">
+<meta name="theme-color" content="#1b1846">
+<meta name="description" content="Corra, evolua e sobreviva. Um jogo 3D de corrida e tiro no navegador, com ranking.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rush Bug">
+<meta property="og:description" content="Corra, evolua e sobreviva. Ou você será deletado!">
+<meta property="og:url" content="https://rushbug-game.web.app/">
+<meta property="og:image" content="https://rushbug-game.web.app/previa.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rush Bug">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icones/192.png">
+<link rel="apple-touch-icon" href="./icones/180.png">
 </head>
 <body>
 <div id="jogo" data-tela="menu">
@@ -30,6 +44,9 @@
   <div id="ordem" aria-hidden="true"><span id="ordem-seta"></span><strong id="ordem-texto"></strong><kbd id="ordem-tecla"></kbd><i id="ordem-tempo"></i></div>
   <button id="veiculo" type="button"><i id="veiculo-carga"></i><span id="veiculo-icone"></span><b id="veiculo-quantas"></b><kbd>E</kbd></button>
   <div id="anuncio" role="status"></div>
+  <div id="licao" role="status"></div>
+  <div id="gesto" aria-hidden="true"></div>
+  <button id="pular-tutorial" class="segundo" type="button">Pular tutorial</button>
 
   <div class="carteira" id="carteira">
     <span class="saldo moeda"><span data-icone="moeda"></span><b data-saldo="moedas">0</b></span>
@@ -133,6 +150,20 @@
     <div class="carregando"><i id="reviver-barra"></i><span id="reviver-porcento"></span></div>
     <button id="reviver" class="principal" type="button"></button>
     <button id="desistir" class="segundo" type="button">Desistir</button>
+  </section>
+
+  <section class="painel centro formado" aria-labelledby="formado-titulo">
+    <h2 id="formado-titulo">Pronto para correr</h2>
+    <ul>
+      <li><b>Três partes por volta.</b> Obstáculos, horda e boss. Depois do boss, você escolhe uma carta que deixa a corrida mais forte.</li>
+      <li><b>Obedeça aos avisos.</b> Antes de cada ataque, a tela diz o que fazer.</li>
+      <li><b>Corações salvam.</b> Se bater, um deles continua a corrida de onde você parou.</li>
+    </ul>
+    <div id="convite"></div>
+    <div class="linha">
+      <button id="correr-agora" class="principal" type="button">Correr agora</button>
+      <button id="formado-menu" class="segundo" type="button">Menu</button>
+    </div>
   </section>
 
   <section class="painel centro fim" aria-label="Fim da corrida">

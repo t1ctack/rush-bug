@@ -13,6 +13,8 @@ export interface Preferencias {
   /** De 0 a 100. */
   volumeMusica: number;
   volumeEfeitos: number;
+  /** Já fez ou pulou o tutorial neste aparelho. */
+  tutorial: boolean;
 }
 
 const CHAVE = 'rushbug:preferencias';
@@ -22,7 +24,7 @@ export function lerPreferencias(): Preferencias {
   const padrao: Preferencias = {
     posicao: innerWidth > innerHeight ? 'deitado' : 'em-pe', grafico: 'auto', medido: null,
     calmo: matchMedia('(prefers-reduced-motion: reduce)').matches, quadros: false,
-    musica: true, efeitos: true, volumeMusica: 80, volumeEfeitos: 80,
+    musica: true, efeitos: true, volumeMusica: 80, volumeEfeitos: 80, tutorial: false,
   };
   try {
     // Nomes antigos: mudo e semMusica.
@@ -35,7 +37,7 @@ export function lerPreferencias(): Preferencias {
       grafico: nivel(s.grafico) ?? 'auto', medido: nivel(s.medido) ?? null,
       calmo: sim(s.calmo, padrao.calmo), quadros: sim(s.quadros, false),
       musica: sim(s.musica, !(s.mudo || s.semMusica)), efeitos: sim(s.efeitos, !s.mudo),
-      volumeMusica: volume(s.volumeMusica, 80), volumeEfeitos: volume(s.volumeEfeitos, 80),
+      volumeMusica: volume(s.volumeMusica, 80), volumeEfeitos: volume(s.volumeEfeitos, 80), tutorial: sim(s.tutorial, false),
     };
   } catch {
     return padrao;

@@ -6,26 +6,31 @@ import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
 import { avaliarAparelho, descer, NOME_DA_QUALIDADE, type Qualidade } from './config/graficos';
 import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from './config/personagens';
 import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, salvar } from './dados/progresso';
+import { ehAdm } from './config/adm';
 import { FIREBASE } from './config/conta';
 import { Conta, temConta } from './dados/conta';
+import { encher, lerTeste, salvarTeste } from './dados/teste';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
 import { Cena } from './render/cena';
 import { carregarModelos } from './render/modelos';
 import { agir, DT, type Acao, type Evento } from './sim/corrida';
 import { Partida, type Efeito, type Ordem } from './sim/partida';
+import { Treino } from './sim/treino';
 import { velocidadeEm } from './sim/velocidade';
 import { Configuracoes, type Secao } from './ui/configuracoes';
 import type { Nuvem, Placar } from './nuvem/tipos';
 import { TelaDaConta } from './ui/conta';
-import { icone } from './ui/icones';
+import { coroa, icone } from './ui/icones';
+import { aoMudarInstalacao, blocoDeInstalar, guardarNoAparelho, instalar } from './ui/instalar';
+import { TelaDaLicao } from './ui/licao';
 import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Preferencias } from './ui/preferencias';
 import { TelaDoRanking } from './ui/ranking';
 import type { Clima } from './audio/musica';
 import { Som } from './audio/som';
 
-type Tela = 'escolha' | 'config' | 'conta' | 'ranking' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
+type Tela = 'escolha' | 'config' | 'conta' | 'ranking' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim' | 'formado';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -34,7 +39,9 @@ const num = (v: number) => Math.floor(v).toLocaleString('pt-BR');
 const jogo = el('jogo');
 const celular = matchMedia('(pointer: coarse)').matches;
 const prefs = lerPreferencias();
-const progresso = ler();
+/** O progresso de verdade. O jogo usa `progresso`, que no modo teste do ADM aponta para outro. */
+const real = ler();
+let progresso = real;
 /** Sem 3D ou sem os modelos não há jogo: melhor dizer por quê do que deixar a tela vazia. */
 function naoAbriu(titulo: string, texto: string): never {
   jogo.style.inset = '0';
@@ -60,6 +67,10 @@ let voltarPara: Tela = 'menu';
 const eventos: Evento[] = [];
 const efeitos: Efeito[] = [];
 const mouse = { x: 0, y: 0, apertado: false };
+/** Tutorial em andamento. */
+let treino: Treino | null = null;
+/** Tutorial ou modo teste: moedas, recordes e ranking ficam de fora. */
+let semValor = false;
 /** Joga no lugar da pessoa. Só os testes ligam. */
 let robo: ((p: Partida) => void) | null = null;
 
@@ -83,18 +94,47 @@ function ligarNuvem(): Promise<Nuvem> {
 // Na prévia de arquivo único a rede é bloqueada: nem oferece.
 const comNuvem = import.meta.env.MODE === 'teste' || (import.meta.env.MODE !== 'unico' && FIREBASE !== null) ? ligarNuvem : null;
 
-const conta = new Conta(progresso, () => salvar(progresso), (trocou) => {
+const conta = new Conta(real, () => salvar(real), (trocou) => {
+  conferirAdm();
   if (trocou) { mostrarSaldo(); desenharPersonagens(); if (tela !== 'correndo' && tela !== 'caindo') cena.vestir(progresso.personagem, progresso.arma); if (tela === 'loja') loja.desenhar(); }
   ranking.esquecer();
   desenharAtalho();
   if (tela === 'conta') { if (conta.estado === 'fora' && !jaEscolheu(progresso)) voltarAoMenu(); else telaDaConta.desenhar(); }
 });
 /** Salva no aparelho e avisa a conta, que manda para o servidor quando puder. */
-function guardar(): void { salvar(progresso); conta.mexeu(); }
+function guardar(): void {
+  if (testando()) { encher(progresso); salvarTeste(teste); } else { salvar(real); conta.mexeu(); }
+}
 
-const telaDaConta = new TelaDaConta(el('dados-da-conta'), conta, comNuvem);
+// ---------- Modo teste do ADM ----------
+
+const teste = lerTeste();
+const testando = () => progresso !== real;
+function usarProgresso(ligar: boolean): void {
+  progresso = ligar ? teste.progresso : real;
+  semValor = ligar;
+  mostrarSaldo();
+  desenharPersonagens();
+  if (jaEscolheu(progresso)) cena.vestir(progresso.personagem, progresso.arma);
+  if (tela === 'loja') loja.desenhar();
+}
+/** Só liga com a conta do dono aberta de verdade, e nunca no meio de uma corrida. */
+function conferirAdm(): void {
+  if (!['menu', 'conta', 'ranking', 'loja', 'escolha'].includes(tela)) return;
+  const deve = teste.ligado && conta.estado === 'dentro' && ehAdm(conta.uid);
+  if (deve === testando()) return;
+  usarProgresso(deve);
+  if (tela === 'escolha' && jaEscolheu(progresso)) mostrar('menu');
+}
+function trocarTeste(): void {
+  teste.ligado = !teste.ligado;
+  salvarTeste(teste);
+  conferirAdm();
+}
+
+const telaDaConta = new TelaDaConta(el('dados-da-conta'), conta, comNuvem, { ligado: testando, trocar: trocarTeste });
 const ranking = new TelaDoRanking(el('classificacao'), conta, comNuvem);
-function desenharAtalho(): void { el('abrir-conta').textContent = conta.perfil?.apelido ?? (conta.estado === 'fora' ? 'Entrar' : 'Conta'); }
+function desenharAtalho(): void { el('abrir-conta').innerHTML = conta.perfil ? `${conta.perfil.apelido.replace(/\W/g, '')}${ehAdm(conta.uid) ? coroa() : ''}` : conta.estado === 'fora' ? 'Entrar' : 'Conta'; }
 function abrirConta(): void { mostrar('conta'); void telaDaConta.abrir(); }
 /** Quem entrou numa conta nova pode sair daqui sem ter escolhido personagem. */
 function voltarAoMenu(): void {
@@ -118,17 +158,20 @@ function mostrar(nova: Tela): void {
   mouse.apertado = false;
   (document.activeElement as HTMLElement | null)?.blur();
   if (nova !== 'correndo' && nova !== 'caindo' && nova !== 'abertura') { depositar(); mostrarSaldo(); }
+  if (nova === 'menu') conferirAdm();
 }
 
 /** Moedas da corrida vão para a carteira aos poucos: fechar a aba não perde quase nada. */
 function depositar(): void {
+  if (semValor) { if (testando()) salvarTeste(teste); return; }
   progresso.moedas += partida.moedas - depositado;
   depositado = partida.moedas;
   salvar(progresso);
   if (partida.estado.tempo > 0 && !encerrada) conta.andamento(partida, progresso.personagem);
 }
+const quanto = (v: number) => (testando() ? '∞' : num(v));
 function mostrarSaldo(): void {
-  todos('[data-saldo]').forEach((b) => { b.textContent = num(progresso[b.dataset.saldo as 'moedas' | 'coracoes' | 'motos']); });
+  todos('[data-saldo]').forEach((b) => { b.textContent = quanto(progresso[b.dataset.saldo as 'moedas' | 'coracoes' | 'motos']); });
 }
 
 /** A corrida atual já foi para a conta. */
@@ -137,12 +180,14 @@ function encerrar(): void {
   if (encerrada) return;
   depositar();
   encerrada = true;
-  conta.terminou();
+  if (!semValor) conta.terminou();
 }
 
 function trocarPartida(p: Partida): void {
   encerrar();
   encerrada = false;
+  treino = null;
+  semValor = testando();
   cena.base += partida.estado.distancia;
   partida = p;
   depositado = 0;
@@ -173,6 +218,29 @@ function correr(): void {
   }
 }
 
+/** Primeira vez de quem ainda não conhece o jogo, ou quando a pessoa pede. */
+function comecarTutorial(): void {
+  trocarPartida(new Partida(7, { arma: 'pistola', nivelDaArma: 1, nivelDasCartas: real.cartas, treino: true }));
+  treino = new Treino(partida);
+  semValor = true;
+  cena.sortearMapa();
+  cena.semAbertura();
+  cena.vestir(progresso.personagem, progresso.arma);
+  som.acordar();
+  ultimoTexto.clear();
+  vidasNoAuge = 0;
+  mostrar('correndo');
+}
+function sairDoTutorial(formou: boolean): void {
+  prefs.tutorial = true;
+  salvarPreferencias(prefs);
+  if (!formou) { irParaMenu(); return; }
+  desenharConvite();
+  som.carta();
+  mostrar('formado');
+}
+function desenharConvite(): void { el('convite').innerHTML = blocoDeInstalar(); }
+
 function pularAbertura(): void { if (naTela > 0.25) mostrar('correndo'); }
 
 function irParaMenu(): void {
@@ -201,7 +269,7 @@ function continuar(): void {
   mostrar('correndo');
 }
 
-const loja = new Loja(el('prateleira'), progresso, (comprou) => {
+const loja = new Loja(el('prateleira'), () => progresso, testando, (comprou) => {
   guardar();
   mostrarSaldo();
   desenharPersonagens();
@@ -237,7 +305,7 @@ function perguntar(): void {
   const preco = partida.precoParaReviver;
   if (progresso.coracoes < preco) { terminar(); return; }
   el('reviver').innerHTML = `Reviver ${icone('coracao')} ${preco}`;
-  el('reviver-texto').textContent = `Você tem ${num(progresso.coracoes)} ${progresso.coracoes === 1 ? 'coração' : 'corações'}.`;
+  el('reviver-texto').textContent = `Você tem ${quanto(progresso.coracoes)} ${progresso.coracoes === 1 ? 'coração' : 'corações'}.`;
   mostrar('reviver');
 }
 function reviver(): void {
@@ -254,11 +322,13 @@ const CAUSAS = { batida: 'Batida de frente.', alcancado: 'Dois tropeços seguido
 function terminar(): void {
   const e = partida.estado, r = progresso.recorde;
   const recorde = Math.floor(e.distancia) > r.distancia;
-  r.distancia = Math.max(r.distancia, Math.floor(e.distancia));
-  r.mortes = Math.max(r.mortes, partida.mortes);
-  r.bosses = Math.max(r.bosses, partida.bossesMortos);
+  if (!semValor) {
+    r.distancia = Math.max(r.distancia, Math.floor(e.distancia));
+    r.mortes = Math.max(r.mortes, partida.mortes);
+    r.bosses = Math.max(r.bosses, partida.bossesMortos);
+  }
   el('fim-distancia').textContent = `${num(e.distancia)} m`;
-  el('fim-causa').textContent = recorde ? 'Novo recorde!' : `${CAUSAS[e.causa ?? 'batida']} Seu recorde é ${num(r.distancia)} m.`;
+  el('fim-causa').textContent = semValor ? 'Modo teste: esta corrida não conta no ranking.' : recorde ? 'Novo recorde!' : `${CAUSAS[e.causa ?? 'batida']} Seu recorde é ${num(r.distancia)} m.`;
   el('fim-numeros').innerHTML = ([['Inimigos', partida.mortes], ['Bosses', partida.bossesMortos], ['Moedas', partida.moedas]] as const).map(([k, v]) => `<div><dt>${k}</dt><dd>${num(v)}</dd></div>`).join('');
   encerrar();
   mostrar('fim');
@@ -267,8 +337,9 @@ function terminar(): void {
 // ---------- Controles ----------
 
 function acao(a: Acao): void {
-  if (tela !== 'correndo') return;
+  if (tela !== 'correndo' || (treino && !treino.aceita(a))) return;
   agir(partida.estado, a, partida.pista, eventos);
+  treino?.soltar();
   if (import.meta.env.MODE === 'teste') registro.push(a);
 }
 const registro: string[] = [];
@@ -283,6 +354,7 @@ function atirarEm(x: number, y: number, folga: number, soComAlvo = false): boole
   if (tela !== 'correndo') return false;
   const m = cena.mirar(...noJogo(x, y), folga, partida);
   if (soComAlvo && m.alvo === null) return false;
+  if (treino && treino.licao !== 'atirar') return false;
   partida.atirar(m.alvo, m.direcao, efeitos);
   return true;
 }
@@ -293,7 +365,7 @@ function comando(c: Comando): boolean {
   if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
   if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
-    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else if (tela === 'conta' || tela === 'ranking') voltarAoMenu(); else return false;
+    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else if (tela === 'conta' || tela === 'ranking') voltarAoMenu(); else if (tela === 'formado') irParaMenu(); else return false;
     return true;
   }
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
@@ -308,6 +380,7 @@ function comando(c: Comando): boolean {
 
 function voar(): void {
   if (tela !== 'correndo' || partida.estado.voando) return;
+  if (treino) { if (treino.licao === 'voar') partida.decolar(efeitos); return; }
   if (progresso.motos < 1) { som.vazio(); anunciar('Sem moto', 'Compre mais na loja'); return; }
   if (!partida.podeVoar) { som.vazio(); return; }
   gastarMoto(progresso);
@@ -360,7 +433,7 @@ function confirmarEscolha(): void {
   som.acordar();
   som.carta();
   desenharPersonagens();
-  mostrar('menu');
+  if (prefs.tutorial) mostrar('menu'); else comecarTutorial();
 }
 
 // ---------- Configurações ----------
@@ -402,7 +475,7 @@ function aplicar(chave?: keyof Preferencias): void {
   if (chave === 'grafico') usarNivel(prefs.grafico === 'auto' ? avaliarAparelho(aparelho) : prefs.grafico);
   if (chave) salvarPreferencias(prefs);
 }
-const configuracoes = new Configuracoes(el('ajustes'), prefs, celular, () => nivel, aplicar);
+const configuracoes = new Configuracoes(el('ajustes'), prefs, celular, () => nivel, () => voltarDaConfig === 'menu', aplicar);
 let voltarDaConfig: 'menu' | 'pausa' = 'menu';
 function abrirConfig(): void {
   voltarDaConfig = tela === 'pausa' ? 'pausa' : 'menu';
@@ -444,8 +517,8 @@ function placar(d: number): void {
   escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
   el('municao').classList.toggle('recarregando', p.recarga > 0);
   barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.recargaTotal : 1})`;
-  const v = e.voando, pronta = p.podeVoar && progresso.motos > 0;
-  escrever('veiculo-quantas', num(progresso.motos));
+  const v = e.voando, pronta = p.podeVoar && (!!treino || progresso.motos > 0);
+  escrever('veiculo-quantas', treino ? '' : quanto(progresso.motos));
   const botao = el('veiculo').classList;
   botao.toggle('pronta', pronta);
   botao.toggle('voando', v);
@@ -485,12 +558,13 @@ function mostrarOrdem(o: Ordem | null): void {
 let somDoAnuncio = 0;
 /** A música nunca recomeça: só muda de arranjo conforme a cena. */
 function climaDaMusica(): Clima {
-  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || tela === 'conta' || tela === 'ranking' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
+  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || tela === 'conta' || tela === 'ranking' || tela === 'formado' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
   if (tela !== 'correndo' && tela !== 'abertura') return 'abafada';
   if (partida.estado.voando) return 'ceu';
   return partida.fase === 'horda' ? 'horda' : partida.fase === 'boss' ? 'boss' : 'corrida';
 }
 function anunciar(titulo: string, texto: string): void {
+  if (treino) return; // a lição já diz o que importa
   const a = el('anuncio');
   a.innerHTML = `<strong>${titulo}</strong><span>${texto}</span>`;
   a.classList.remove('entra');
@@ -556,16 +630,20 @@ function quadro(agora: number): void {
       else if (dedo) atirarEm(dedo.x, dedo.y, 70);
     }
     ritmo = Math.min(1, ritmo + dt / 0.9);
-    acumulado += dt * ritmo;
+    acumulado += dt * ritmo * (treino?.ritmo ?? 1);
     while (acumulado >= DT) {
+      if (treino?.congelado) { acumulado = 0; break; }
       antes = { x: e.x, y: e.y, d: e.distancia };
       robo?.(partida);
       partida.avancar(eventos, efeitos);
+      treino?.passo(eventos, DT);
       acumulado -= DT;
     }
   }
   if (eventos.length || efeitos.length) reagir();
   if (tela === 'correndo' && partida.fase === 'cartas') oferecerCartas();
+  if (tela === 'correndo' && treino?.acabou && partida.estado.noChao) sairDoTutorial(true);
+  licao.mostrar(tela === 'correndo' ? treino : null);
   if (tela === 'abertura' && naTela >= fimDaAbertura) mostrar('correndo');
   if (tela === 'caindo' && naTela > 0.85) perguntar();
   if (tela === 'reviver') {
@@ -575,7 +653,7 @@ function quadro(agora: number): void {
     if (k >= 1) terminar();
   }
 
-  const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver' || (tela === 'config' && voltarDaConfig === 'pausa');
+  const parado = tela === 'pausa' || tela === 'formado' || treino?.congelado || tela === 'cartas' || tela === 'reviver' || (tela === 'config' && voltarDaConfig === 'pausa');
   const vitrine = tela === 'menu' || tela === 'conta' || tela === 'ranking' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
   const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
   const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
@@ -604,6 +682,7 @@ function quadro(agora: number): void {
 
 // ---------- Ligações ----------
 
+const licao = new TelaDaLicao(jogo, el('licao'), el('gesto'), celular);
 ouvirTeclado(acao, comando);
 const toques = ouvirToque(jogo, {
   girado: () => giro,
@@ -627,7 +706,16 @@ const clicar = (id: string, fn: () => void) => el(id).addEventListener('click', 
 clicar('correr', correr);
 clicar('de-novo', () => { if (naTela > 0.4) correr(); });
 clicar('continuar', continuar);
-clicar('recomecar', correr);
+clicar('recomecar', () => { if (treino) comecarTutorial(); else correr(); });
+clicar('pular-tutorial', () => sairDoTutorial(false));
+clicar('correr-agora', () => { irParaMenu(); correr(); });
+clicar('formado-menu', irParaMenu);
+jogo.addEventListener('click', (ev) => {
+  const b = (ev.target as HTMLElement).closest('button');
+  if (b?.hasAttribute('data-treinar')) comecarTutorial();
+  else if (b?.hasAttribute('data-instalar')) void instalar();
+});
+aoMudarInstalacao(() => { if (tela === 'formado') desenharConvite(); else if (tela === 'config') configuracoes.desenhar(); });
 clicar('pausar', pausar);
 clicar('veiculo', voar);
 el('veiculo-icone').innerHTML = icone('moto');
@@ -667,8 +755,11 @@ usarNivel(nivel);
 desenharPersonagens();
 ajustarTela();
 cena.irParaEsquina();
+// Quem já jogava antes de existir tutorial não precisa dele.
+if (real.recorde.distancia > 0) prefs.tutorial = true;
 if (jaEscolheu(progresso)) { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); } else { considerar('menino'); mostrar('escolha'); }
 cena.renderer.setAnimationLoop(quadro);
+guardarNoAparelho();
 desenharAtalho();
 // Só quem já entrou neste aparelho reconecta sozinho.
 if (comNuvem && temConta()) comNuvem().catch(() => { conta.semConexao = true; });
@@ -677,9 +768,11 @@ window.addEventListener('online', () => { if (comNuvem && temConta()) comNuvem()
 // Só para os testes automáticos: fica fora da versão publicada.
 if (import.meta.env.MODE === 'teste') {
   const { JogadorRobo } = await import('./sim/jogador-robo');
+  // Os outros testes vão direto ao jogo; o do tutorial abre com ?tutorial.
+  if (!location.search.includes('tutorial')) prefs.tutorial = true;
   Object.assign(window, { __jogo: {
     get tela() { return tela; }, get giro() { return giro; }, get partida() { return partida; }, get anuncios() { return somDoAnuncio; },
-    progresso, conta, ligarNuvem, registro, ARMAS, renderer: cena.renderer,
+    get progresso() { return progresso; }, get treino() { return treino; }, real, conta, ligarNuvem, registro, comecarTutorial, ARMAS, renderer: cena.renderer,
     desenharLoja, mostrarSaldo, mirar: (x: number, y: number, f: number) => cena.mirar(x, y, f, partida),
     /** Começa uma partida escolhida; o robô joga até `parar` devolver true, num instante. */
     ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true, mapa?: 'saopaulo' | 'neon') {

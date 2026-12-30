@@ -84,13 +84,15 @@ export class Pista {
   private semObstaculo: [number, number, number] = [0, 0, 0];
   private ateDescanso: number;
 
-  constructor(readonly seed: number) {
+  /** `vazia`: a pista do tutorial, onde cada obstáculo é posto à mão. */
+  constructor(readonly seed: number, private readonly vazia = false) {
     this.r = new Aleatorio(seedPara(seed, 'pista'));
     this.rMoedas = new Aleatorio(seedPara(seed, 'moedas'));
     this.ateDescanso = this.r.inteiro(...AJUSTES.pista.linhasAteDescanso);
   }
 
   garantirAte(distancia: number): void {
+    if (this.vazia) return;
     while (this.ultima < distancia) this.criarLinha();
   }
 
@@ -163,13 +165,14 @@ export class Pista {
   }
 
   /** Mantém a lista em ordem de distância: as plataformas passam da linha seguinte. */
+  por(o: Obstaculo): void { this.inserir(o); }
   private inserir(o: Obstaculo): void {
     let k = this.obstaculos.length;
     while (k > 0 && this.obstaculos[k - 1]!.inicio > o.inicio) k--;
     this.obstaculos.splice(k, 0, o);
   }
 
-  private porMoeda(s: number, x: number, y: number): void {
+  porMoeda(s: number, x: number, y: number): void {
     let k = this.moedas.length;
     while (k > 0 && this.moedas[k - 1]!.s > s) k--;
     this.moedas.splice(k, 0, { s, x, y, pega: false });
