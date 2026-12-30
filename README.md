@@ -18,7 +18,9 @@ Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
 
 A qualquer momento das duas primeiras fases, com a bateria cheia, dá para chamar a **moto voadora**: um voo curto entre os prédios, com três faixas e três alturas. Bater no céu só derruba a moto.
 
-Entre as corridas, as moedas compram e melhoram armas, power-ups e corações.
+O cenário é sorteado e muda no meio da corrida: um portal de gosma leva de **São Paulo** à **cidade neon** e de volta.
+
+Entre as corridas, as moedas compram e melhoram armas, power-ups e corações. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 
 ## Como rodar
 
@@ -45,7 +47,7 @@ npm run build:unico  # o jogo inteiro num arquivo HTML só
 | Pausar | Esc ou P | botão de pausa |
 | Painel de desempenho | F | |
 
-No celular, a pessoa escolhe jogar em pé ou deitado. Se o aparelho não girar, o jogo gira sozinho.
+Tudo isso também está em **Configurações**, dentro do jogo, junto com som, créditos e qualidade gráfica (automática, baixa, média ou alta). No celular, a pessoa escolhe jogar em pé ou deitado. Se o aparelho não girar, o jogo gira sozinho.
 
 ## Como o código se organiza
 

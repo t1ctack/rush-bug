@@ -1,27 +1,23 @@
 import * as THREE from 'three';
 import { AJUSTES } from '../config/ajustes';
 import type { IdArma } from '../config/armas';
+import { graficoDe, type Grafico, type Qualidade } from '../config/graficos';
 import type { IdPersonagem } from '../config/personagens';
 import { estadoInicial, type Estado, type Evento } from '../sim/corrida';
 import type { Efeito, Partida, Ponto } from '../sim/partida';
 import { progresso, velocidadeEm } from '../sim/velocidade';
 import { ABERTURA, ESQUINA, Esquina, falando, LUGAR } from './abertura';
-import { Cidade } from './cidade';
+import { LOTE } from './cidade';
 import { Combate } from './combate';
-import { CORES } from './cores';
-import { Estrada } from './estrada';
 import { Fragmentos } from './fragmentos';
 import { GLSL_GOSMA, Gosma } from './gosma';
 import { BossVisual, Inimigos } from './inimigos';
-import { Obstaculos } from './obstaculos';
 import { amortecer, Copias, fixo, limitar } from './pecas';
 import { Personagem } from './personagem';
-import { CidadeQuebrada, EstradaQuebrada, LUZ_QUEBRADA, ObstaculosQuebrada } from './quebrada';
+import { criarMapa, LUZES, type Mapa } from './mapas';
+import { Portal } from './portal';
+import { MAPAS, Roteiro, type IdMapa } from './roteiro';
 import { Ceu, Veiculo } from './voo';
-
-/** Os dois visuais em comparação. */
-export type Estilo = 'quebrada' | 'neon';
-const LUZ_NEON = { nevoa: CORES.nevoa, ceuAlto: CORES.ceuAlto, ceuMeio: CORES.ceuMeio, ceuBaixo: CORES.ceuBaixo, sol: 0xffe2d2, solForca: 2.3, solDe: [-7, 15, 6] as const, ceu: 0xb9b4ff, chao: 0x4a3570, ambiente: 2.1 };
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
 
@@ -37,7 +33,7 @@ export class Cena {
   /** O outro personagem: conversa no menu e é pego na abertura. */
   private readonly amigo = new Personagem();
   private readonly parado = estadoInicial();
-  private readonly esquina: Esquina;
+  private esquina!: Esquina;
   private escolhido: IdPersonagem = 'menino';
   /** Tempo da abertura; -1 fora dela. */
   private abre = -1;
@@ -46,13 +42,17 @@ export class Cena {
   private readonly inimigos = new Inimigos();
   private readonly boss = new BossVisual();
   private readonly combate = new Combate();
-  private readonly cenarios: Record<Estilo, { cidade: Cidade | CidadeQuebrada; estrada: Estrada | EstradaQuebrada; obstaculos: Obstaculos | ObstaculosQuebrada }>;
-  private estilo: Estilo = 'quebrada';
+  private mapas!: Record<IdMapa, Mapa>;
+  private portal!: Portal;
+  private readonly roteiro = new Roteiro();
+  private grafico: Grafico;
+  /** Avisa quem cuida do som que um portal foi atravessado. */
+  aoTrocarDeMapa: (() => void) | null = null;
   private readonly nevoa = new THREE.Color();
   private readonly ambiente = new THREE.HemisphereLight();
   private readonly coresDoCeu = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, n: { value: this.nevoa }, uTempo: { value: 0 }, uNuvens: { value: 0 } };
   private readonly fragmentos = new Fragmentos();
-  private readonly gosma: Gosma;
+  private gosma!: Gosma;
   private readonly veiculo = new Veiculo();
   private readonly ceuObstaculos = new Ceu();
   private readonly riscos: Copias;
@@ -69,6 +69,8 @@ export class Cena {
   private golpe = 0;
   /** 0 na rua, 1 no céu. */
   private voo = 0;
+  private anterior = 0;
+  private foco = 0;
   /** 1 no menu, com a cidade limpa. */
   private calma = 1;
   private lento = 0;
@@ -78,50 +80,75 @@ export class Cena {
   base = MEIO_DA_QUADRA;
 
   constructor(canvas: HTMLCanvasElement, private readonly celular: boolean) {
+    this.grafico = graficoDe('medio', celular);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.escala = Math.min(window.devicePixelRatio, celular ? 1.5 : 1.75);
+    this.escala = Math.min(window.devicePixelRatio, this.grafico.escala);
     const fog = new THREE.Fog(0, FAIXA_NEVOA.x, FAIXA_NEVOA.y);
     fog.color = this.nevoa;
     this.cena.fog = fog;
-    this.cenarios = {
-      neon: { cidade: new Cidade(this.nevoa, FAIXA_NEVOA, celular), estrada: new Estrada(), obstaculos: new Obstaculos() },
-      quebrada: { cidade: new CidadeQuebrada(celular), estrada: new EstradaQuebrada(celular), obstaculos: new ObstaculosQuebrada(celular) },
-    };
-    this.gosma = new Gosma(celular);
-    this.esquina = new Esquina(celular);
-
     this.cena.add(this.ambiente, this.sol, this.sol.target);
     this.sol.target.position.set(0, 0, -7);
-    if (!celular) {
-      this.renderer.shadowMap.enabled = true;
-      this.sol.castShadow = true;
-      this.sol.shadow.mapSize.set(2048, 2048);
-      Object.assign(this.sol.shadow.camera, { near: 1, far: 60, left: -20, right: 20, top: 30, bottom: -16 });
-      this.sol.shadow.bias = -0.0008;
-      this.sol.shadow.normalBias = 0.03;
-    }
+    Object.assign(this.sol.shadow.camera, { near: 1, far: 60, left: -20, right: 20, top: 30, bottom: -16 });
+    this.sol.shadow.bias = -0.0008;
+    this.sol.shadow.normalBias = 0.03;
 
     // Mancha no chão: mostra onde o boneco vai pousar.
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    for (const c of Object.values(this.cenarios)) this.cena.add(c.cidade.grupo, c.estrada.grupo, c.obstaculos.grupo);
-    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.esquina.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.gosma.malha, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
-    this.mudarEstilo('quebrada');
+    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
+    this.montar();
   }
 
-  /** Troca cidade, rua, obstáculos e luz. As regras não mudam. */
-  mudarEstilo(e: Estilo): void {
-    this.estilo = e;
-    const l = e === 'neon' ? LUZ_NEON : LUZ_QUEBRADA;
-    for (const [id, c] of Object.entries(this.cenarios)) c.cidade.grupo.visible = c.estrada.grupo.visible = c.obstaculos.grupo.visible = id === e;
-    this.nevoa.set(l.nevoa);
-    this.coresDoCeu.a.value.set(l.ceuAlto); this.coresDoCeu.b.value.set(l.ceuMeio); this.coresDoCeu.c.value.set(l.ceuBaixo);
-    this.coresDoCeu.uNuvens.value = e === 'quebrada' ? 1 : 0;
-    this.ambiente.color.set(l.ceu); this.ambiente.groundColor.set(l.chao); this.ambiente.intensity = l.ambiente;
-    this.sol.color.set(l.sol); this.sol.intensity = l.solForca;
-    this.sol.position.fromArray(l.solDe);
-    this.esquina.mudarEstilo(e === 'quebrada');
+  /** Cria tudo que depende do nível de gráfico. */
+  private montar(): void {
+    const g = this.grafico;
+    this.mapas = Object.fromEntries(MAPAS.map((id) => [id, criarMapa(id, g, this.nevoa, FAIXA_NEVOA)])) as Record<IdMapa, Mapa>;
+    this.portal = new Portal(g.leve);
+    this.gosma = new Gosma(g.leve);
+    this.esquina = new Esquina(g.leve);
+    this.cena.add(...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.gosma.malha, this.esquina.grupo);
+    this.esquina.mudarMapa(this.roteiro.mapaNoLote(this.lote));
+    const sombra = g.sombra > 0;
+    this.renderer.shadowMap.enabled = sombra;
+    this.sol.castShadow = sombra;
+    if (sombra) { this.sol.shadow.mapSize.set(g.sombra, g.sombra); this.sol.shadow.map?.dispose(); this.sol.shadow.map = null; }
+    this.boneco.contornar(g.traco); this.amigo.contornar(g.traco);
+    // Ligar ou desligar a sombra muda todos os materiais.
+    this.cena.traverse((o) => { if (o instanceof THREE.Mesh) for (const m of [o.material].flat() as THREE.Material[]) m.needsUpdate = true; });
+  }
+
+  definirQualidade(q: Qualidade): void {
+    this.grafico = graficoDe(q, this.celular);
+    for (const o of [...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.gosma.malha, this.esquina.grupo]) {
+      o.removeFromParent();
+      o.traverse((x) => { if (x instanceof THREE.Mesh) { [x.material].flat().forEach((m: THREE.Material) => m.dispose()); if (x instanceof THREE.InstancedMesh) { x.geometry.dispose(); x.dispose(); } } });
+    }
+    this.montar();
+    this.mudarEscala(Math.min(window.devicePixelRatio, this.grafico.escala));
+  }
+
+  private get lote(): number { return Math.floor(this.base / LOTE); }
+  /** Um mapa ao acaso para começar; os próximos também são sorteados. */
+  sortearMapa(qual?: IdMapa): void {
+    this.roteiro.reiniciar(this.base, qual);
+    this.esquina.mudarMapa(this.roteiro.mapaNoLote(this.lote));
+  }
+
+  private readonly corA = new THREE.Color();
+  private readonly corB = new THREE.Color();
+  /** Mistura luz, céu e névoa dos dois mapas perto do portal. Devolve quanto cada um pesa. */
+  private iluminar(distancia: number): (m: IdMapa) => number {
+    const { de, para, quanto: t } = this.roteiro.luzEm(distancia), a = LUZES[de], b = LUZES[para];
+    const cor = (alvo: THREE.Color, x: number, y: number) => alvo.copy(this.corA.set(x)).lerp(this.corB.set(y), t);
+    const n = (x: number, y: number) => x + (y - x) * t;
+    const c = this.coresDoCeu;
+    cor(this.nevoa, a.nevoa, b.nevoa); cor(c.a.value, a.ceuAlto, b.ceuAlto); cor(c.b.value, a.ceuMeio, b.ceuMeio); cor(c.c.value, a.ceuBaixo, b.ceuBaixo);
+    c.uNuvens.value = n(a.nuvens, b.nuvens);
+    cor(this.ambiente.color, a.ceu, b.ceu); cor(this.ambiente.groundColor, a.chao, b.chao); this.ambiente.intensity = n(a.ambiente, b.ambiente);
+    cor(this.sol.color, a.sol, b.sol); this.sol.intensity = n(a.solForca, b.solForca);
+    this.sol.position.set(n(a.solDe[0], b.solDe[0]), n(a.solDe[1], b.solDe[1]), n(a.solDe[2], b.solDe[2]));
+    return (m) => (de === m ? 1 - t : 0) + (para === m ? t : 0);
   }
 
   private ceu(): THREE.Mesh {
@@ -133,13 +160,13 @@ export class Cena {
         void main(){ vec3 d = normalize(v); float h = d.y;
           // Degraus: o céu também é de videogame antigo.
           if (uNuvens < .5) h = floor(h * 44.) / 44.;
-          vec3 k = mix(n, c, smoothstep(-.02, .07, h)); k = mix(k, uNuvens > .5 ? n * .6 : vec3(.022, .018, .075), smoothstep(.0, -.2, h)); k = mix(k, b, smoothstep(.07, .28, h)); k = mix(k, a, smoothstep(.28, .7, h));
-          if (uNuvens > .5 && h > .02) {
+          vec3 k = mix(n, c, smoothstep(-.02, .07, h)); k = mix(k, mix(vec3(.022, .018, .075), n * .6, uNuvens), smoothstep(.0, -.2, h)); k = mix(k, b, smoothstep(.07, .28, h)); k = mix(k, a, smoothstep(.28, .7, h));
+          if (uNuvens > .02 && h > .02) {
             // Nuvens de pincel: sombra lilás embaixo, sol em cima.
             vec2 p = vec2(atan(d.x, -d.z) * 5., h * 13.) + vec2(uTempo * .006, 0.);
             float f = gBolhas(p * vec2(.8, 1.)) + .35 * gRuido(p * 3.3) - .17, f2 = gBolhas(p * vec2(.8, 1.) + vec2(.12, .22)) + .35 * gRuido((p + vec2(.12, .22)) * 3.3) - .17;
             float tem = smoothstep(.56, .62, f) * smoothstep(.02, .12, h) * smoothstep(.75, .35, h);
-            k = mix(k, mix(vec3(.93, .56, .47), vec3(1., .9, .74), smoothstep(-.05, .09, f - f2)), tem * .9);
+            k = mix(k, mix(vec3(.93, .56, .47), vec3(1., .9, .74), smoothstep(-.05, .09, f - f2)), tem * .9 * uNuvens);
           }
           gl_FragColor = vec4(k, 1.);
           #include <colorspace_fragment>
@@ -173,7 +200,7 @@ export class Cena {
   }
 
   /** Volta para a conversa no poste. */
-  irParaEsquina(): void { this.abre = -1; this.naCalcada = 1; this.base = MEIO_DA_QUADRA; }
+  irParaEsquina(): void { this.abre = -1; this.naCalcada = 1; this.base = MEIO_DA_QUADRA; this.sortearMapa(); }
   /** A gosma ataca. Devolve quantos segundos a cena dura. */
   comecarAbertura(): number { this.abre = 0; return ABERTURA.corre; }
   /** Já na rua, sem passar pela calçada (ao recomeçar depois de uma queda). */
@@ -261,26 +288,37 @@ export class Cena {
     this.tempo += dt;
     x = this.atuarNaEsquina(x, distancia, dt, menu);
     const e = partida.estado;
-    const { cidade, estrada, obstaculos } = this.cenarios[this.estilo];
     this.coresDoCeu.uTempo.value = this.tempo;
     const p = progresso(distancia);
     const v = andando ? velocidadeEm(distancia) : 0;
 
     const tempo = this.calmo ? this.tempo * 0.25 : this.tempo;
     this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
-    estrada.atualizar(this.base + distancia);
     this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
     this.ceuObstaculos.grupo.visible = !menu;
     this.ceuObstaculos.atualizar(partida.pista.ceu, distancia);
-    obstaculos.grupo.visible = this.combate.grupo.visible = !menu;
-    obstaculos.atualizar(partida.pista, e.indice, distancia);
+    this.combate.grupo.visible = !menu;
     this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
     this.inimigos.atualizar(partida, this.tempo);
     this.boss.atualizar(partida.boss, partida, this.tempo, dt);
     // Enquanto os dois conversam, a rua ainda está inteira; a gosma chega junto com o susto.
     this.calma = amortecer(this.calma, menu && this.abre < 0 ? 1 : 0, menu && this.abre < 0 ? 30 : 1.6, dt);
-    cidade.atualizar(this.base + distancia, tempo, this.calma);
+    const mundo = this.base + distancia, peso = this.iluminar(mundo);
+    for (const id of MAPAS) {
+      const m = this.mapas[id];
+      m.atualizar(mundo, tempo, this.calma, (i) => this.roteiro.mapaNoLote(i) === id, peso(id));
+      m.desviar(partida.pista, e.indice, distancia, (d) => this.roteiro.mapaNoLote(Math.floor((this.base + d) / LOTE)) === id, !menu);
+    }
+    const [divisa] = this.roteiro.divisas(mundo - 9, mundo + this.grafico.frente - 15);
+    this.portal.atualizar(divisa === undefined ? undefined : divisa - mundo, this.tempo);
+    // Atravessou: a imagem falha por um instante.
+    if (divisa !== undefined && andando && this.anterior < divisa && mundo >= divisa) {
+      this.treme = Math.max(this.treme, 0.75);
+      this.fragmentos.explodir(x, y + 1, 60, -1, 2);
+      this.aoTrocarDeMapa?.();
+    }
+    this.anterior = mundo;
     this.fragmentos.atualizar(dt, this.voo > 0.5 ? 0 : v);
     this.boneco.atualizar(e, x, y, dt, menu);
     this.boneco.grupo.position.y += ESQUINA.y * limitar((x - 3.6) / 0.3);
@@ -313,10 +351,13 @@ export class Cena {
     const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 - 1.4) * this.voo;
     // Correndo: atrás e acima. No menu: de perto, com o personagem ao lado do texto.
     const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 4.35 + r * 0.9 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 7.1 + r * 1.2 - this.golpe * 0.12);
-    const vitrine = this.b.set(ESQUINA.x + (-1.35 + r * 1.35) + Math.sin(w * 1.7) * t * 0.5, 1.62 + Math.sin(w * 2.3) * t * 0.5, 4.1 + r * 2);
+    // Na abertura o texto sai, e o quadro centraliza em quem vai correr.
+    this.foco = amortecer(this.foco, this.abre >= 0 ? 1 : 0, 4, dt);
+    const meio = LUGAR[this.escolhido].x * 0.62;
+    const vitrine = this.b.set(ESQUINA.x + (-1.35 + r * 1.35) * (1 - this.foco) + meio * this.foco + Math.sin(w * 1.7) * t * 0.5, 1.62 + Math.sin(w * 2.3) * t * 0.5, 4.1 + r * 2);
     this.camera.position.copy(corrida).lerp(vitrine, s);
     const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * (0.8 + this.voo * 0.2) + this.voo * 0.9, -7);
-    const olharVitrine = this.b.set(ESQUINA.x - 1.15 + r * 1.15, 1.3 - r * 0.26, 0);
+    const olharVitrine = this.b.set(ESQUINA.x + (-1.15 + r * 1.15) * (1 - this.foco) + meio * this.foco, 1.3 - r * 0.26, 0);
     this.camera.lookAt(olharCorrida.lerp(olharVitrine, s));
     this.camera.rotation.z += (-(x - this.camX / 0.66) * 0.012 + Math.sin(w * 1.1) * t * 0.05) * (1 - s);
     this.camera.fov = (58 + r * 10 + p * 13) * (1 - s) + (40 + r * 8) * s;
@@ -329,7 +370,7 @@ export class Cena {
     if (dt > 0.1) return;
     this.lento = dt > 1 / 48 ? this.lento + 1 : Math.max(0, this.lento - 1);
     this.rapido = dt < 1 / 57 ? this.rapido + 1 : 0;
-    const maximo = Math.min(window.devicePixelRatio, this.celular ? 1.5 : 1.75);
+    const maximo = Math.min(window.devicePixelRatio, this.grafico.escala);
     if (this.lento > 40 && this.escala > 0.75) this.mudarEscala(this.escala - 0.25);
     else if (this.rapido > 1200 && this.escala < maximo) this.mudarEscala(Math.min(maximo, this.escala + 0.25));
   }
@@ -341,5 +382,12 @@ export class Cena {
     this.redimensionar(t.x, t.y);
   }
 
+  /** Já está no mínimo e ainda engasga: hora de descer o nível de gráfico. */
+  get sufocado(): boolean { return this.escala <= 0.75 && this.lento > 60; }
+  /** Nome da placa de vídeo, quando o navegador conta. */
+  get placa(): string {
+    const gl = this.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+  }
   get escalaAtual(): number { return this.escala; }
 }

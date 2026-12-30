@@ -13,8 +13,8 @@ from armas import ARMAS
 CLIPES = {
     'correr': ('sprint', 0, 1), 'pular': ('jump-running', 0, 1), 'mortal': ('tumbling', 0, 1),
     'deslizar': ('slide', 0, .5), 'levar': ('hit-chest', 0, 1), 'mirar': ('pistol-aim-neutral', 0, 1), 'atirar': ('pistol-shoot', 0, 1),
-    'pilotar': ('driving', 0, 1), 'encostar': ('idle-foldarms', 0, 1), 'falar': ('idle-talking', 0, 1),
-    'susto': ('dodge-back', 0, 1), 'socorro': ('help-two-arms', 0, 1), 'cair': ('death-b', 0, 1), 'festa': ('cheer-two-arms', 0, 1),
+    'pilotar': ('driving', 0, 1), 'encostar': ('idle-listening', 0, 1), 'falar': ('idle-talking', 0, 1),
+    'susto': ('jump-start', .25, .9), 'recuar': ('reject', .18, .62), 'socorro': ('help-two-arms', 0, 1), 'cair': ('death-b', 0, 1), 'festa': ('cheer-two-arms', 0, 1),
 }
 
 
@@ -74,4 +74,4 @@ if __name__ == '__main__':
     aro = preparar(m2m); construir(aro); armas(); animar(aro, clipes)
     for t in aro.animation_data.nla_tracks: t.mute = False
     bpy.ops.export_scene.gltf(filepath=saida, export_format='GLB', export_animation_mode='NLA_TRACKS', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
-                              export_yup=True, export_skins=True, export_morph=False, export_def_bones=False, export_optimize_animation_size=True, export_texcoords=False)
+                              export_yup=True, export_skins=True, export_morph=False, export_def_bones=False, export_optimize_animation_size=True, export_texcoords=False, export_attributes=True)

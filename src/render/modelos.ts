@@ -5,7 +5,7 @@ import arquivoBonecos from '../modelos/personagens.glb.gz?url';
 import arquivoCenario from '../modelos/cenario.glb.gz?url';
 
 /** Clipes de animação que vêm no arquivo (ver blender/exportar.py). */
-export type Clipe = 'correr' | 'pular' | 'mortal' | 'deslizar' | 'levar' | 'mirar' | 'atirar' | 'pilotar' | 'encostar' | 'falar' | 'susto' | 'socorro' | 'cair' | 'festa';
+export type Clipe = 'correr' | 'pular' | 'mortal' | 'deslizar' | 'levar' | 'mirar' | 'atirar' | 'pilotar' | 'encostar' | 'falar' | 'susto' | 'recuar' | 'socorro' | 'cair' | 'festa';
 
 interface Modelos { cena: THREE.Object3D; clipes: Map<Clipe, THREE.AnimationClip>; soltos: Map<string, THREE.BufferGeometry> }
 let modelos: Modelos | null = null;

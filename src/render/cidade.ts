@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Grafico } from '../config/graficos';
 import { CORES } from './cores';
 import { GLSL_GOSMA } from './gosma';
 import { Copias, fixo, limitar } from './pecas';
@@ -88,15 +89,19 @@ export class Cidade {
   private readonly predios: Copias;
   private readonly dados: THREE.InstancedBufferAttribute;
   private readonly material: THREE.ShaderMaterial;
+  private readonly frente: number;
+  private readonly fundo: boolean;
 
-  constructor(nevoa: THREE.Color, faixaNevoa: THREE.Vector2, celular: boolean) {
+  constructor(nevoa: THREE.Color, faixaNevoa: THREE.Vector2, grafico: Grafico) {
+    this.frente = grafico.frente;
+    this.fundo = grafico.fundo;
     const g = new THREE.BoxGeometry(1, 1, 1, 2, 10, 3);
     const maximo = Math.ceil((ATRAS + FRENTE) / LOTE + 2) * 4;
     this.dados = new THREE.InstancedBufferAttribute(new Float32Array(maximo * 4), 4);
     this.dados.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aDados', this.dados);
     this.material = new THREE.ShaderMaterial({
-      defines: celular ? { LEVE: 1 } : {},
+      defines: grafico.leve ? { LEVE: 1 } : {},
       vertexShader: vertice, fragmentShader: fragmento,
       uniforms: {
         uTempo: { value: 0 }, uBase: { value: new THREE.Color(CORES.predio) },
@@ -107,16 +112,18 @@ export class Cidade {
     this.grupo.add(this.predios.malha);
   }
 
-  atualizar(distancia: number, tempo: number, _calma = 0): void {
+  atualizar(distancia: number, tempo: number, calma: number, meu: (lote: number) => boolean): void {
     this.material.uniforms.uTempo!.value = tempo;
     this.predios.comecar();
     const primeiro = Math.floor((distancia - ATRAS) / LOTE);
-    const ultimo = Math.floor((distancia + FRENTE) / LOTE);
+    const ultimo = Math.floor((distancia + this.frente) / LOTE);
     for (let i = primeiro; i <= ultimo; i++) {
+      if (!meu(i)) continue;
       const cruzamento = ((i % LOTES_POR_QUADRA) + LOTES_POR_QUADRA) % LOTES_POR_QUADRA === 0;
       for (let k = 0; k < 4; k++) {
         const lado = k % 2 ? 1 : -1, fundo = k > 1;
         if (cruzamento && !fundo) continue;
+        if (fundo && !this.fundo && !cruzamento) continue;
         const a = fixo(i, k), b = fixo(i, k + 10), c = fixo(i, k + 20);
         const falta = (i + 0.5) * LOTE - distancia;
         const larg = fundo ? 13 + a * 7 : 9 + a * 3;
@@ -124,7 +131,7 @@ export class Cidade {
         const prof = fundo ? LOTE * 0.86 : LOTE - 0.12;
         // A gosma já aparece em manchas lá na frente e toma o prédio quando o jogador passa.
         const mancha = fixo(i, k + 30) > 0.62 ? 0.26 + fixo(i, k + 40) * 0.24 : 0.06;
-        const corrupcao = Math.max(mancha, limitar((13 - falta) / 24)) * (fundo ? 0.62 : 1);
+        const corrupcao = Math.max(mancha, limitar((13 - falta) / 24)) * (1 - calma) * (fundo ? 0.62 : 1);
         const x = lado * ((fundo ? 25 + c * 4 : FACHADA + c * 0.5) + larg / 2);
         const n = this.predios.por(x, alt / 2 - 0.05, -falta, larg, alt, prof);
         if (n >= 0) this.dados.setXYZW(n, a + k * 0.21, corrupcao, prof, alt);

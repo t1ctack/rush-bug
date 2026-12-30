@@ -112,9 +112,13 @@ degrausMacios.needsUpdate = true;
 export const materialPintado = () => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: degrausMacios });
 
 /** Contorno dos modelos do Blender: na própria cor, mais escura. O canal alfa diz a grossura em cada ponto. */
-export function materialTraco(espessura: number): THREE.MeshBasicMaterial {
+export function materialTraco(espessura: number, rosto?: Rosto): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true });
   m.onBeforeCompile = (s) => {
+    if (rosto) {
+      Object.assign(s.uniforms, rosto);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _feito; uniform float uPisca, uBoca, uRedonda, uEspanto;').replace('#include <begin_vertex>', `#include <begin_vertex>\n ${MEXE_ROSTO}`);
+    }
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifndef USE_SKINNING
         transformed += normalize(normal) * ${espessura.toFixed(4)} * color.a;
@@ -124,7 +128,62 @@ export function materialTraco(espessura: number): THREE.MeshBasicMaterial {
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb = vColor.rgb * .16 + vec3(.012, .006, .02);');
   };
-  m.customProgramCacheKey = () => `traco${espessura}`;
+  m.customProgramCacheKey = () => `traco${espessura}${!!rosto}`;
+  return m;
+}
+
+/** Rosto vivo: cada valor vai de 0 a 1. */
+export interface Rosto { uPisca: { value: number }; uBoca: { value: number }; uRedonda: { value: number }; uEspanto: { value: number }; uBorda: { value: THREE.Color } }
+export const novoRosto = (): Rosto => ({ uPisca: { value: 0 }, uBoca: { value: 0 }, uRedonda: { value: 0 }, uEspanto: { value: 0 }, uBorda: { value: new THREE.Color(0xbfd4ff) } });
+
+/** Pisca e fala direto nos pontos do rosto. O número de cada parte vem do Blender (blender/personagens.py). */
+const MEXE_ROSTO = `
+  float parte = _feito.x;
+  if (parte > 9.5) {
+    if (parte < 10.5) { transformed.y = mix(_feito.y + (transformed.y - _feito.y) * (1. + uEspanto * .3), _feito.y + (transformed.y - _feito.y) * .06, uPisca); transformed.z += .007 * uPisca; }
+    else if (parte < 11.5) { transformed.y += uEspanto * .026 + uBoca * .004 - uPisca * .006; transformed.z += uEspanto * .004; }
+    else { if (parte < 12.5) { transformed.y = mix(_feito.y, transformed.y, uBoca); transformed.z += uBoca * .002; } else transformed.y = mix(transformed.y, _feito.y, uRedonda * uBoca * .7); transformed.x *= 1. - uRedonda * uBoca * .45; }
+  }`;
+
+/** Tecido, camuflagem, cabelo e borracha: desenhados no ponto certo da roupa, então acompanham o corpo sem borrar. */
+export function materialBoneco(rosto: Rosto): THREE.MeshToonMaterial {
+  const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: degrausMacios });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, rosto);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _feito; varying float vFeito; varying vec3 vR, vNR; uniform float uPisca, uBoca, uRedonda, uEspanto;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vFeito = _feito.x; vR = position; vNR = normal; ${MEXE_ROSTO}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying float vFeito; varying vec3 vR, vNR; uniform vec3 uBorda; float lustro = 0.;
+      float rSorte(vec3 p){ p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float rNuvem(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(rSorte(i), rSorte(i + vec3(1,0,0)), f.x), mix(rSorte(i + vec3(0,1,0)), rSorte(i + vec3(1,1,0)), f.x), f.y), mix(mix(rSorte(i + vec3(0,0,1)), rSorte(i + vec3(1,0,1)), f.x), mix(rSorte(i + vec3(0,1,1)), rSorte(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float passa(float a, float x){ float w = fwidth(x) * .8 + .004; return smoothstep(a - w, a + w, x); }
+      float some(float x){ return 1. - smoothstep(.25, .6, fwidth(x)); }`)
+      .replace('#include <color_fragment>', `
+      vec3 tom = vColor.rgb; float f = floor(vFeito + .5);
+      float lado = abs(vNR.x) > abs(vNR.z) ? vR.z : vR.x;
+      if (f == 2.) { float a = lado * 190., b = vR.y * 150.; tom *= 1. + (.10 * sin(a * 6.283) * sin(b * 3.14)) * some(a); }
+      else if (f == 3.) {
+        // Camuflagem: manchas de contorno firme, deitadas, em quatro tons
+        vec3 p = vR + (rNuvem(vR * 30.) - .5) * .02;
+        float n1 = rNuvem(p * vec3(12., 21., 12.) + 3.), n2 = rNuvem(p * vec3(14., 24., 14.) + 17.), n3 = rNuvem(p * vec3(17., 29., 17.) + 41.);
+        tom = mix(tom, tom * vec3(.68, .7, .66), passa(.57, n1));
+        tom = mix(tom, tom * vec3(1.16, 1.2, 1.28), passa(.63, n2) * .85);
+        tom = mix(tom, vec3(.2, .125, .065) * (.6 + tom.r), passa(.68, n3));
+        float d = (lado + vR.y) * 260.; tom *= 1. + .07 * sin(d * 6.283) * some(d);
+      }
+      else if (f == 4.) lustro = .5;
+      else if (f == 5.) { float a = rNuvem(vec3(vR.x * 60., vR.y * 26., vR.z * 60.)); tom *= .86 + .3 * a; lustro = .3; }
+      else if (f == 6.) { float d = (lado * 1.2 + vR.y) * 210.; tom *= 1. + .16 * sin(d * 6.283) * some(d); }
+      else if (f == 7.) { float a = lado * 95.; tom *= 1. - .1 * smoothstep(.3, -.9, sin(a * 6.283)) * some(a); }
+      diffuseColor.rgb *= tom; diffuseColor.a = 1.;`)
+      .replace('#include <opaque_fragment>', `
+      { vec3 v = normalize(vViewPosition); float b = pow(1. - clamp(dot(normalize(normal), v), 0., 1.), 2.6);
+        float cima = .45 + .55 * clamp(normal.y * .6 + .5, 0., 1.);
+        if (vFeito < 9.5) outgoingLight += uBorda * b * cima * (.1 + .16 * lustro) + uBorda * lustro * .22 * pow(clamp(dot(normalize(normal), normalize(v + vec3(-.3, .9, .35))), 0., 1.), 26.); }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'boneco';
   return m;
 }
 

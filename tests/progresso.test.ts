@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { comprarArma, comprarCoracoes, gastarCoracoes, interpretar, melhorarCarta, melhorarMoto, progressoInicial } from '../src/dados/progresso';
+import { precoDoResgate, RESGATE } from '../src/config/personagens';
+import { comprarArma, comprarCoracoes, escolherPrimeiro, gastarCoracoes, interpretar, jaEscolheu, resgatar, melhorarCarta, melhorarMoto, progressoInicial } from '../src/dados/progresso';
 
 describe('progresso', () => {
   it('quem começa tem 10 corações e a pistola', () => {
@@ -36,6 +37,43 @@ describe('progresso', () => {
     expect(p.armas.pistola).toBe(5);
     expect(p.cartas.escudo).toBe(5);
     expect(p.moedas).toBeGreaterThan(0);
+  });
+
+  it('no primeiro acesso escolhe um, e só um, de graça', () => {
+    const p = progressoInicial();
+    expect(jaEscolheu(p)).toBe(false);
+    expect(escolherPrimeiro(p, 'menina')).toBe(true);
+    expect(p.personagem).toBe('menina');
+    expect(p.personagens).toEqual({ menino: false, menina: true });
+    expect(escolherPrimeiro(p, 'menino')).toBe(false);
+  });
+
+  it('o resgate cobra moedas e corações juntos, ou nada', () => {
+    const p = progressoInicial(), preco = precoDoResgate('menino');
+    escolherPrimeiro(p, 'menina');
+    p.moedas = preco.moedas; p.coracoes = preco.coracoes - 1;
+    const antes = structuredClone(p);
+    expect(resgatar(p, 'menino')).toBe(false);
+    expect(p).toEqual(antes);
+    p.coracoes = preco.coracoes + 2;
+    expect(resgatar(p, 'menino')).toBe(true);
+    expect([p.moedas, p.coracoes, p.personagens.menino]).toEqual([0, 2, true]);
+    p.moedas = 1e6; p.coracoes = 1e3;
+    expect(resgatar(p, 'menino')).toBe(false);
+  });
+
+  it('quanto mais raro, mais caro', () => {
+    const r = [RESGATE.comum, RESGATE.raro, RESGATE.epico, RESGATE.lendario];
+    for (let i = 1; i < r.length; i++) { expect(r[i]!.moedas).toBeGreaterThan(r[i - 1]!.moedas); expect(r[i]!.coracoes).toBeGreaterThan(r[i - 1]!.coracoes); }
+  });
+
+  it('salvamento antigo guarda as moedas e volta para a escolha', () => {
+    const p = interpretar(JSON.stringify({ moedas: 812, coracoes: 7, personagem: 'menina' }));
+    expect([p.moedas, p.coracoes, jaEscolheu(p)]).toEqual([812, 7, false]);
+  });
+
+  it('não corre com quem está preso', () => {
+    expect(interpretar(JSON.stringify({ personagem: 'menino', personagens: { menina: true } })).personagem).toBe('menina');
   });
 
   it('conserta um salvamento estragado', () => {

@@ -92,13 +92,13 @@ export class Obstaculos {
     this.pecas = { plataforma: criar(plataforma(), 40), frente: criar(frente(), 40), rampa: daRampa, baixo: criar(barreira(), 60), alto: criar(placaSuspensa(), 60), bloco: criar(bloco(), 240) };
   }
 
-  atualizar(pista: Pista, indice: number, distancia: number): void {
+  atualizar(pista: Pista, indice: number, distancia: number, meu: (metro: number) => boolean): void {
     const todas = Object.values(this.pecas).flat();
     todas.forEach((c) => c.comecar());
     for (let i = indice; i < pista.obstaculos.length; i++) {
       const o = pista.obstaculos[i]!;
       if (o.inicio > distancia + VISAO) break;
-      if (o.fim < distancia - 9) continue;
+      if (o.fim < distancia - 9 || !meu(o.inicio)) continue;
       const x = o.faixa * AJUSTES.faixa.largura;
       const comprimento = o.fim - o.inicio;
       if (o.tipo === 'plataforma' || o.tipo === 'rampa') {

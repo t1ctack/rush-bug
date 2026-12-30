@@ -2,10 +2,11 @@ import { armaNoNivel, ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../c
 import { CARTAS, forcaDa, NIVEL_MAXIMO_CARTA, precoDaCarta, RARIDADES, type IdCarta, type Raridade } from '../config/cartas';
 import { CORACOES } from '../config/loja';
 import { duracaoDoVoo, NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
-import { comprarArma, comprarCoracoes, melhorarCarta, melhorarMoto, type Progresso } from '../dados/progresso';
+import { PERSONAGENS, RESGATE, type IdPersonagem } from '../config/personagens';
+import { comprarArma, comprarCoracoes, melhorarCarta, melhorarMoto, resgatar, type Progresso } from '../dados/progresso';
 import { icone } from './icones';
 
-export type Aba = 'armas' | 'moto' | 'cartas' | 'coracoes';
+export type Aba = 'personagens' | 'armas' | 'moto' | 'cartas' | 'coracoes';
 const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const niveis = (nivel: number, max: number) => `<span class="niveis" role="img" aria-label="Nível ${nivel} de ${max}">${Array.from({ length: max }, (_, i) => `<i${i < nivel ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
 
@@ -20,6 +21,8 @@ export class Loja {
       const { acao, id = '' } = b.dataset;
       let comprou = false;
       if (acao === 'equipar') progresso.arma = id as IdArma;
+      else if (acao === 'correr-com') progresso.personagem = id as IdPersonagem;
+      else if (acao === 'resgatar') comprou = resgatar(progresso, id as IdPersonagem);
       else if (acao === 'arma') comprou = comprarArma(progresso, id as IdArma);
       else if (acao === 'carta') comprou = melhorarCarta(progresso, id as IdCarta);
       else if (acao === 'moto') comprou = melhorarMoto(progresso);
@@ -38,8 +41,19 @@ export class Loja {
 
   desenhar(): void {
     const topo = this.alvo.scrollTop;
-    this.alvo.innerHTML = this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
+    this.alvo.innerHTML = this.aba === 'personagens' ? this.personagens() : this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes();
     this.alvo.scrollTop = topo;
+  }
+
+  private personagens(): string {
+    const p = this.progresso;
+    return `<p class="explica">A gosma prendeu quem ficou para trás. Junte moedas e corações para resgatar. Quanto mais raro, mais caro.</p>${PERSONAGENS.map((c) => {
+      const livre = p.personagens[c.id], r = RESGATE[c.raridade], fm = r.moedas - p.moedas, fc = r.coracoes - p.coracoes;
+      const falta = [fm > 0 ? `${n(fm)} ${fm === 1 ? 'moeda' : 'moedas'}` : '', fc > 0 ? `${n(fc)} ${fc === 1 ? 'coração' : 'corações'}` : ''].filter(Boolean).join(' e ');
+      return `<article class="pessoa ${livre ? '' : 'presa'} ${p.personagem === c.id && livre ? 'equipada' : ''}"><div class="desenho">${icone(c.id)}</div><div class="texto"><h3>${c.nome}</h3><span class="selo ${c.raridade}">${r.nome}</span></div>
+        <div class="acao">${livre ? (p.personagem === c.id ? '<span class="emuso">Correndo com você</span>' : `<button type="button" class="segundo" data-acao="correr-com" data-id="${c.id}">Usar</button>`)
+        : `<button type="button" class="comprar" data-acao="resgatar" data-id="${c.id}" aria-disabled="${!!falta}"><span>Resgatar</span><b>${icone('moeda')}${n(r.moedas)}</b><b class="vidas">${icone('coracao')}${n(r.coracoes)}</b></button>${falta ? `<small>Faltam ${falta}</small>` : ''}`}</div></article>`;
+    }).join('')}`;
   }
 
   private armas(): string {

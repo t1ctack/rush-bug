@@ -7,6 +7,8 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, resample, weld } from '@gltf-transform/functions';
 
 const [de, para] = process.argv.slice(2);
+// Bonecos guardam a posição em metros: o desenho do tecido e o rosto dependem dela.
+const boneco = process.argv.includes('--boneco');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const d = await io.read(de);
 for (const a of d.getRoot().listAnimations()) for (const c of a.listChannels()) {
@@ -15,7 +17,12 @@ for (const a of d.getRoot().listAnimations()) for (const c of a.listChannels()) 
   const fica = !alvo.includes('leaf') && (c.getTargetPath() === 'rotation' || (c.getTargetPath() === 'translation' && alvo === 'pelvis'));
   if (!fica) c.dispose();
 }
-await d.transform(resample({ tolerance: 2e-3 }), weld(), dedup(), quantize({ quantizePosition: 13, quantizeNormal: 8, quantizeColor: 8, quantizeWeight: 8 }), prune({ keepLeaves: true, keepAttributes: true }));
+await d.transform(resample({ tolerance: 2e-3 }), weld(), dedup(), quantize({ ...(boneco ? { pattern: /^(NORMAL|COLOR_0|WEIGHTS_0|JOINTS_0)$/ } : {}), quantizePosition: 13, quantizeNormal: 8, quantizeColor: 8, quantizeWeight: 8 }), prune({ keepLeaves: true, keepAttributes: true }));
+if (boneco) for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
+  // Décimos de milímetro bastam, e números redondos comprimem melhor.
+  const a = p.getAttribute('POSITION').getArray();
+  for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * 8192) / 8192;
+}
 const glb = await io.writeBinary(d);
 fs.writeFileSync(para, zlib.gzipSync(glb, { level: 9 }));
 const r = d.getRoot();

@@ -31,6 +31,21 @@ vec3 gCor(vec2 p, float borda, float relevo, vec2 inclina, float tempo){
   return mix(fio, cor, smoothstep(.0, .055, borda));
 }`;
 
+/** Gosma sobre qualquer malha: tentáculo, bolha ou portal. */
+export function materialGosma(leve: boolean, uTempo: { value: number }, escorre: number, volume = 0.34): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    defines: leve ? { LEVE: 1 } : {},
+    uniforms: { uTempo },
+    vertexShader: `${GLSL_GOSMA} uniform float uTempo; varying vec2 vP; varying vec3 vN; varying float vR;
+      void main(){ vec3 p = position; vec2 q = vec2(atan(p.z, p.x) * 1.3, p.y * 1.4 - uTempo * ${escorre.toFixed(1)}); float n = gBolhas(q * 1.7);
+        p += normal * (n - .4) * ${volume.toFixed(2)} * smoothstep(0., .2, p.y + .1); vR = n; vP = q; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `${GLSL_GOSMA} uniform float uTempo; varying vec2 vP; varying vec3 vN; varying float vR;
+      void main(){ float beira = abs(vN.z); gl_FragColor = vec4(gCor(vP * 1.3, .012 + beira * .3, vR, vN.xy * .55 + (vR - .5), uTempo), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 const LARGURA = 34, FUNDO = 17;
 
 /** A onda que persegue o jogador pela rua. */

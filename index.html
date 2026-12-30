@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rush Bug</title>
-<meta name="claude:search" content="Rush Bug, protótipo jogável: corrida infinita 3D em três faixas com tiro e roguelike, numa cidade de videogame que se desfaz. O jogador desvia, sobe em plataformas, voa numa moto, atira em inimigos voadores, enfrenta bosses, escolhe cartas e melhora armas na loja. Teclado e mouse ou toque, em pé ou deitado. Endless runner shooter, 3D browser game prototype.">
+<meta name="claude:search" content="Rush Bug, protótipo jogável: corrida infinita 3D em três faixas com tiro e roguelike, em São Paulo e numa cidade neon que se desfazem. O jogador desvia, sobe em plataformas, voa numa moto, atira em inimigos voadores, enfrenta bosses, escolhe cartas e melhora armas na loja. Teclado e mouse ou toque, em pé ou deitado. Endless runner shooter, 3D browser game prototype.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1b1f5e">
 </head>
@@ -40,24 +40,20 @@
     <p class="frase">Corra, evolua e sobreviva. Ou você será deletado!</p>
     <div class="base">
       <div class="escolha" id="personagens" role="group" aria-label="Personagem"></div>
-      <div class="escolha cidades" role="group" aria-label="Visual da cidade"><button type="button" data-estilo="quebrada">Cidade nova</button><button type="button" data-estilo="neon">Cidade antiga</button></div>
       <div class="botoes">
         <button id="correr" class="principal" type="button">Correr</button>
         <button id="abrir-loja" class="principal claro" type="button">Loja</button>
       </div>
-      <div class="escolha posicao" role="group" aria-label="Como você quer segurar o celular">
-        <button type="button" data-posicao="em-pe"><i class="em-pe"></i>Em pé</button>
-        <button type="button" data-posicao="deitado"><i class="deitado"></i>Deitado</button>
-      </div>
-      <dl class="teclas">
-        <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>trocar de faixa</dd></div>
-        <div><dt><kbd>W</kbd></dt><dd>pular</dd></div>
-        <div><dt><kbd>S</kbd></dt><dd>deslizar</dd></div>
-        <div><dt><kbd>Clique</kbd></dt><dd>atirar</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>voar</dd></div>
-        <div><dt><kbd>Esc</kbd></dt><dd>pausar</dd></div>
-      </dl>
-      <p class="gestos">Deslize o dedo para se mover. Toque nos inimigos para atirar e no ícone da moto para voar.</p>
+      <button id="abrir-config" class="segundo" type="button">Configurações</button>
+    </div>
+  </section>
+
+  <section class="painel menu escolha-inicial" aria-labelledby="escolha-titulo">
+    <h2 id="escolha-titulo">Quem vai correr?</h2>
+    <p class="frase">O outro fica preso até você juntar moedas e corações para o resgate.</p>
+    <div class="base">
+      <div class="escolha" id="primeiros" role="group" aria-label="Primeiro personagem"></div>
+      <button id="confirmar-escolha" class="principal" type="button"></button>
     </div>
   </section>
 
@@ -67,6 +63,7 @@
       <h2 id="loja-titulo">Loja</h2>
     </header>
     <nav class="abas" aria-label="Seções da loja">
+      <button type="button" data-aba="personagens">Personagens</button>
       <button type="button" data-aba="armas">Armas</button>
       <button type="button" data-aba="moto">Moto</button>
       <button type="button" data-aba="cartas">Power-ups</button>
@@ -75,13 +72,26 @@
     <div id="prateleira" class="rolagem" tabindex="-1"></div>
   </section>
 
+  <section class="painel loja config" aria-labelledby="config-titulo">
+    <header>
+      <button id="fechar-config" class="segundo" type="button">Voltar</button>
+      <h2 id="config-titulo">Configurações</h2>
+    </header>
+    <nav class="abas" aria-label="Seções das configurações">
+      <button type="button" data-secao="graficos">Gráficos</button>
+      <button type="button" data-secao="som">Som</button>
+      <button type="button" data-secao="controles">Controles</button>
+      <button type="button" data-secao="ajuda">Como jogar</button>
+      <button type="button" data-secao="creditos">Créditos</button>
+    </nav>
+    <div id="ajustes" class="rolagem" tabindex="-1"></div>
+  </section>
+
   <section class="painel centro pausa" aria-label="Pausa">
     <h2>Pausado</h2>
     <button id="continuar" class="principal" type="button">Continuar</button>
     <div class="linha"><button id="recomecar" class="segundo" type="button">Recomeçar</button><button class="segundo" data-menu type="button">Menu</button></div>
-    <label><input type="checkbox" id="calmo"> Menos tremor e glitch</label>
-    <label><input type="checkbox" id="semMusica"> Sem música</label>
-    <label><input type="checkbox" id="mudo"> Sem som nenhum</label>
+    <button class="segundo" data-config type="button">Configurações</button>
   </section>
 
   <section class="painel centro cartas" aria-labelledby="cartas-titulo">

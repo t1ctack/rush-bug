@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { IdPersonagem } from '../config/personagens';
-import { GLSL_GOSMA } from './gosma';
+import { materialGosma } from './gosma';
 import { peca } from './modelos';
-import { materialCenario } from './quebrada';
+import type { IdMapa } from './roteiro';
+import { materialCenario } from './saopaulo';
 import { bola, caixa, cilindro, juntar, limitar, materialContorno, materialDesenho } from './pecas';
 
 /** Onde fica o poste da conversa, na calçada da direita. */
@@ -11,7 +12,7 @@ export const ESQUINA = { x: 5.35, y: 0.19 };
 export const LUGAR: Record<IdPersonagem, { x: number; lado: 1 | -1 }> = { menino: { x: -0.6, lado: 1 }, menina: { x: 0.66, lado: -1 } };
 
 /** Tempos da abertura, em segundos. */
-export const ABERTURA = { susto: 0.12, agarra: 0.45, puxa: 0.95, corre: 1.75 };
+export const ABERTURA = { susto: 0.12, agarra: 0.55, puxa: 1.2, corre: 2.6 };
 
 /** O poste, os balões de conversa e a gosma que sai do chão. */
 export class Esquina {
@@ -22,9 +23,9 @@ export class Esquina {
   private readonly anel: THREE.Mesh;
   private readonly bolha: THREE.Mesh;
   private readonly bracos: THREE.Mesh[] = [];
-  private readonly u = { uTempo: { value: 0 }, uSobe: { value: 0 } };
+  private readonly uTempo = { value: 0 };
 
-  constructor(celular: boolean) {
+  constructor(leve: boolean) {
     const poste = juntar([[cilindro(0.075, 0.09, 5.2, 0, 2.6, 0), 0x2c2956], [cilindro(0.17, 0.21, 0.4, 0, 0.2, 0), 0x3b3767], [cilindro(0.11, 0.11, 0.08, 0, 1.5, 0), 0x8d86bd], [caixa(0.12, 0.1, 1.5, 0, 5.15, 0.6), 0x2c2956]]);
     const malha = new THREE.Mesh(poste, materialDesenho());
     malha.castShadow = true;
@@ -35,7 +36,7 @@ export class Esquina {
     const lampada = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.8), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
     lampada.position.set(0, 5.07, 0.58);
     this.antigo = [malha, contorno, lampada];
-    this.novo = new THREE.Mesh(peca('poste'), materialCenario({ celular }));
+    this.novo = new THREE.Mesh(peca('poste'), materialCenario({ leve }));
     this.novo.position.z = -0.48; this.novo.rotation.y = Math.PI;
     this.novo.castShadow = true;
     this.grupo.add(this.novo);
@@ -53,17 +54,7 @@ export class Esquina {
       this.grupo.add(b);
     }
 
-    const gosma = (escorre: number) => new THREE.ShaderMaterial({
-      defines: celular ? { LEVE: 1 } : {},
-      uniforms: this.u,
-      vertexShader: `${GLSL_GOSMA} uniform float uTempo; varying vec2 vP; varying vec3 vN; varying float vR;
-        void main(){ vec3 p = position; vec2 q = vec2(atan(p.z, p.x) * 1.3, p.y * 1.4 - uTempo * ${escorre.toFixed(1)}); float n = gBolhas(q * 1.7);
-          p += normal * (n - .4) * .34 * smoothstep(0., .2, p.y + .1); vR = n; vP = q; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
-      fragmentShader: `${GLSL_GOSMA} uniform float uTempo; varying vec2 vP; varying vec3 vN; varying float vR;
-        void main(){ float beira = abs(vN.z); gl_FragColor = vec4(gCor(vP * 1.3, .012 + beira * .3, vR, vN.xy * .55 + (vR - .5), uTempo), 1.);
-          #include <colorspace_fragment>
-        }`,
-    });
+    const gosma = (escorre: number) => materialGosma(leve, this.uTempo, escorre);
     this.bolha = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32, 0, Math.PI * 2, 0, Math.PI / 2), gosma(0.9));
     this.grupo.add(this.bolha);
     const braco = bola(1, 0, 0, 0, 1, 1, 1, 14);
@@ -82,14 +73,14 @@ export class Esquina {
   }
 
   /** O poste acompanha o cenário escolhido. */
-  mudarEstilo(quebrada: boolean): void { this.novo.visible = quebrada; this.antigo.forEach((o) => { o.visible = !quebrada; }); }
+  mudarMapa(m: IdMapa): void { this.novo.visible = m === 'saopaulo'; this.antigo.forEach((o) => { o.visible = m !== 'saopaulo'; }); }
 
   /** `t` é o tempo da abertura; negativo enquanto os dois só conversam. */
   atualizar(escolhido: IdPersonagem, t: number, tempo: number, distancia: number, retrato = 0): void {
     this.grupo.visible = distancia < 14;
     if (!this.grupo.visible) return;
     this.grupo.position.set(ESQUINA.x, ESQUINA.y, distancia);
-    this.u.uTempo.value = tempo;
+    this.uTempo.value = tempo;
     const conversando = t < 0;
     const vez = falando(tempo);
     (['menino', 'menina'] as const).forEach((id, i) => {

@@ -2,7 +2,7 @@ import { ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta, type IdCarta } from '../config/cartas';
 import { CORACOES } from '../config/loja';
 import { NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
-import { PERSONAGENS, type IdPersonagem } from '../config/personagens';
+import { PERSONAGENS, precoDoResgate, type IdPersonagem } from '../config/personagens';
 
 export interface Recorde { distancia: number; mortes: number; bosses: number }
 
@@ -11,6 +11,8 @@ export interface Progresso {
   moedas: number;
   coracoes: number;
   personagem: IdPersonagem;
+  /** Quem já está livre para correr. Nenhum = primeiro acesso, ainda vai escolher. */
+  personagens: Record<IdPersonagem, boolean>;
   arma: IdArma;
   /** Nível de cada arma. 0 = ainda não comprou. */
   armas: Record<IdArma, number>;
@@ -25,6 +27,7 @@ const CHAVE = 'rushbug:progresso';
 export function progressoInicial(): Progresso {
   return {
     versao: 1, moedas: 0, coracoes: CORACOES.iniciais, personagem: 'menino', arma: 'pistola',
+    personagens: Object.fromEntries(PERSONAGENS.map((c) => [c.id, false])) as Record<IdPersonagem, boolean>,
     armas: { pistola: 1, rajada: 0, canhao: 0 },
     cartas: Object.fromEntries(CARTAS.map((c) => [c.id, 1])) as Record<IdCarta, number>,
     moto: 1,
@@ -46,7 +49,9 @@ export function interpretar(texto: string | null): Progresso {
   for (const a of ARMAS) p.armas[a.id] = inteiro(s.armas?.[a.id], a.preco === 0 ? 1 : 0, NIVEL_MAXIMO, p.armas[a.id]);
   for (const c of CARTAS) p.cartas[c.id] = inteiro(s.cartas?.[c.id], 1, NIVEL_MAXIMO_CARTA, 1);
   p.moto = inteiro(s.moto, 1, NIVEL_MAXIMO_MOTO, 1);
-  if (PERSONAGENS.some((x) => x.id === s.personagem)) p.personagem = s.personagem!;
+  for (const c of PERSONAGENS) p.personagens[c.id] = s.personagens?.[c.id] === true;
+  // Só corre com quem é seu.
+  p.personagem = PERSONAGENS.find((c) => c.id === s.personagem && p.personagens[c.id])?.id ?? PERSONAGENS.find((c) => p.personagens[c.id])?.id ?? p.personagem;
   if (s.arma && p.armas[s.arma] > 0) p.arma = s.arma;
   for (const k of ['distancia', 'mortes', 'bosses'] as const) p.recorde[k] = inteiro(s.recorde?.[k], 0, 99_999_999, 0);
   return p;
@@ -63,6 +68,24 @@ export function salvar(p: Progresso): void {
 function pagar(p: Progresso, preco: number): boolean {
   if (preco <= 0 || p.moedas < preco) return false;
   p.moedas -= preco;
+  return true;
+}
+
+export const jaEscolheu = (p: Progresso) => PERSONAGENS.some((c) => p.personagens[c.id]);
+/** Primeiro acesso: um de graça, uma vez só. */
+export function escolherPrimeiro(p: Progresso, id: IdPersonagem): boolean {
+  if (jaEscolheu(p) || !PERSONAGENS.find((c) => c.id === id)?.inicial) return false;
+  p.personagens[id] = true;
+  p.personagem = id;
+  return true;
+}
+/** Moedas e corações saem juntos, ou não sai nada. */
+export function resgatar(p: Progresso, id: IdPersonagem): boolean {
+  const { moedas, coracoes } = precoDoResgate(id);
+  if (!jaEscolheu(p) || p.personagens[id] || p.moedas < moedas || p.coracoes < coracoes) return false;
+  p.moedas -= moedas;
+  p.coracoes -= coracoes;
+  p.personagens[id] = true;
   return true;
 }
 

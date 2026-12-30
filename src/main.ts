@@ -3,22 +3,24 @@ import './ui/estilo.css';
 import { AJUSTES } from './config/ajustes';
 import { ARMAS } from './config/armas';
 import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
-import { PERSONAGENS, type IdPersonagem } from './config/personagens';
-import { gastarCoracoes, ler, salvar } from './dados/progresso';
+import { avaliarAparelho, descer, NOME_DA_QUALIDADE, type Qualidade } from './config/graficos';
+import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from './config/personagens';
+import { escolherPrimeiro, gastarCoracoes, jaEscolheu, ler, salvar } from './dados/progresso';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
-import { Cena, type Estilo } from './render/cena';
+import { Cena } from './render/cena';
 import { carregarModelos } from './render/modelos';
 import { agir, DT, type Acao, type Evento } from './sim/corrida';
 import { Partida, type Efeito, type Ordem } from './sim/partida';
 import { velocidadeEm } from './sim/velocidade';
+import { Configuracoes, type Secao } from './ui/configuracoes';
 import { icone } from './ui/icones';
 import { Loja, type Aba } from './ui/loja';
-import { lerPreferencias, salvarPreferencias, type Posicao } from './ui/preferencias';
+import { lerPreferencias, salvarPreferencias, type Preferencias } from './ui/preferencias';
 import type { Clima } from './audio/musica';
 import { Som } from './audio/som';
 
-type Tela = 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
+type Tela = 'escolha' | 'config' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -88,6 +90,8 @@ function correr(): void {
   const daEsquina = tela === 'menu';
   depositar();
   trocarPartida(novaPartida());
+  // Do menu, segue no mapa que já estava na tela; recomeçando, sorteia outro.
+  if (!daEsquina) cena.sortearMapa();
   cena.vestir(progresso.personagem, progresso.arma);
   som.acordar();
   ultimoTexto.clear();
@@ -121,7 +125,7 @@ function desenharLoja(): void {
   todos('[data-aba]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.aba === loja.aba)));
   loja.desenhar();
 }
-function fecharLoja(): void { if (voltarPara === 'menu') irParaMenu(); else mostrar(voltarPara); }
+function fecharLoja(): void { if (voltarPara === 'menu') { desenharPersonagens(); mostrar('menu'); } else mostrar(voltarPara); }
 
 function pausar(): void { if (tela === 'correndo') mostrar('pausa'); }
 function continuar(): void {
@@ -132,6 +136,7 @@ function continuar(): void {
 const loja = new Loja(el('prateleira'), progresso, (comprou) => {
   salvar(progresso);
   mostrarSaldo();
+  desenharPersonagens();
   cena.vestir(progresso.personagem, progresso.arma);
   if (comprou) som.comprar();
 });
@@ -214,12 +219,12 @@ function atirarEm(x: number, y: number, folga: number, soComAlvo = false): boole
 }
 
 function comando(c: Comando): boolean {
-  if (c === 'painel') { el('painel').hidden = !el('painel').hidden; return true; }
+  if (c === 'painel') { prefs.quadros = !prefs.quadros; aplicar('quadros'); return true; }
   if (c === 'voar') { voar(); return tela === 'correndo'; }
   if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
   if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
-    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else return false;
+    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else return false;
     return true;
   }
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
@@ -251,35 +256,92 @@ function ajustarTela(): void {
   jogo.classList.toggle('baixo', altura < 480);
   cena.redimensionar(largura, altura);
 }
-function escolherPosicao(p: Posicao): void {
-  prefs.posicao = p;
-  salvarPreferencias(prefs);
-  todos('[data-posicao]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.posicao === p)));
-  ajustarTela();
-}
+/** Menu: quem é seu corre; quem está preso leva para o resgate. */
 function escolherPersonagem(id: IdPersonagem): void {
+  if (!progresso.personagens[id]) { abrirLoja('personagens'); return; }
   progresso.personagem = id;
   salvar(progresso);
-  todos('[data-personagem]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.personagem === id)));
+  desenharPersonagens();
   cena.vestir(id, progresso.arma);
 }
-function escolherEstilo(e: Estilo): void {
-  prefs.estilo = e;
-  salvarPreferencias(prefs);
-  cena.mudarEstilo(e);
-  jogo.dataset.estilo = e;
-  todos('[data-estilo]').forEach((b) => { if (b !== jogo) b.setAttribute('aria-pressed', String(b.dataset.estilo === e)); });
+function desenharPersonagens(): void {
+  el('personagens').innerHTML = PERSONAGENS.map((p) => {
+    const livre = progresso.personagens[p.id], r = precoDoResgate(p.id);
+    return `<button type="button" data-personagem="${p.id}" aria-pressed="${livre && progresso.personagem === p.id}"${livre ? '' : ` class="preso" aria-label="${p.nome}, bloqueado. Resgatar por ${num(r.moedas)} moedas e ${r.coracoes} corações"`}>${livre ? '' : icone('cadeado')}${p.nome}</button>`;
+  }).join('');
 }
 
-function preferir(chave: 'calmo' | 'mudo' | 'semMusica', v: boolean): void {
-  prefs[chave] = v;
-  cena.calmo = prefs.calmo;
-  som.mudo = prefs.mudo;
-  som.semMusica = prefs.semMusica;
-  if (prefs.mudo) som.ajustarMusica(); else if (navigator.userActivation?.hasBeenActive) som.acordar();
-  el<HTMLInputElement>(chave).checked = v;
-  salvarPreferencias(prefs);
+/** Primeiro acesso: um personagem de graça, o outro fica para resgatar. */
+let candidato: IdPersonagem = 'menino';
+function considerar(id: IdPersonagem): void {
+  candidato = id;
+  cena.vestir(id, progresso.arma);
+  todos('[data-primeiro]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.primeiro === id)));
+  const p = personagemPorId(id);
+  el('confirmar-escolha').textContent = `Começar com ${p.artigo} ${p.nome.toLowerCase()}`;
 }
+function confirmarEscolha(): void {
+  if (tela !== 'escolha' || !escolherPrimeiro(progresso, candidato)) return;
+  salvar(progresso);
+  som.acordar();
+  som.carta();
+  desenharPersonagens();
+  mostrar('menu');
+}
+
+// ---------- Configurações ----------
+
+const aparelho = { placa: cena.placa, memoria: (navigator as { deviceMemory?: number }).deviceMemory ?? 8, nucleos: navigator.hardwareConcurrency || 4, celular };
+/** Nível em uso. No automático, parte do que já foi medido aqui ou de um palpite pelo aparelho. */
+let nivel: Qualidade = prefs.grafico === 'auto' ? prefs.medido ?? avaliarAparelho(aparelho) : prefs.grafico;
+function usarNivel(q: Qualidade): void {
+  nivel = q;
+  if (prefs.grafico === 'auto') { prefs.medido = q; salvarPreferencias(prefs); }
+  cena.definirQualidade(q);
+  medicao.quadros = medicao.tempo = 0;
+}
+/** No menu, com tudo parado, dá para medir sem atrapalhar ninguém. Só desce: subir sozinho causaria vai e volta. */
+const medicao = { quadros: 0, tempo: 0, engasgou: false };
+function medirAparelho(dt: number): void {
+  if (prefs.grafico !== 'auto' || nivel === 'baixo' || document.hidden) return;
+  if (cena.sufocado) medicao.engasgou = true;
+  if (tela !== 'menu' && tela !== 'escolha') return;
+  if (medicao.engasgou) { medicao.engasgou = false; usarNivel(descer(nivel)); return; }
+  if (naTela < 1.2 || dt >= 0.1 && medicao.quadros < 3) return;
+  medicao.quadros++; medicao.tempo += dt;
+  if (medicao.quadros >= 50 || medicao.tempo > 2.5) {
+    if (medicao.tempo / medicao.quadros > 1 / 38) usarNivel(descer(nivel));
+    medicao.quadros = medicao.tempo = 0;
+  }
+}
+
+function aplicar(chave?: keyof Preferencias): void {
+  cena.calmo = prefs.calmo;
+  el('painel').hidden = !prefs.quadros;
+  som.comMusica = prefs.musica;
+  som.comEfeitos = prefs.efeitos;
+  som.ajustarVolumes(prefs.volumeMusica / 100, prefs.volumeEfeitos / 100);
+  som.ajustarMusica();
+  if (chave && navigator.userActivation?.hasBeenActive) som.acordar();
+  if (chave === 'efeitos' || chave === 'volumeEfeitos') som.pegarMoeda();
+  if (chave === 'posicao') ajustarTela();
+  if (chave === 'grafico') usarNivel(prefs.grafico === 'auto' ? avaliarAparelho(aparelho) : prefs.grafico);
+  if (chave) salvarPreferencias(prefs);
+}
+const configuracoes = new Configuracoes(el('ajustes'), prefs, celular, () => nivel, aplicar);
+let voltarDaConfig: 'menu' | 'pausa' = 'menu';
+function abrirConfig(): void {
+  voltarDaConfig = tela === 'pausa' ? 'pausa' : 'menu';
+  mostrar('config');
+  mostrarSecao(configuracoes.secao);
+}
+function mostrarSecao(s: Secao): void {
+  configuracoes.secao = s;
+  todos('[data-secao]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.secao === s)));
+  configuracoes.desenhar();
+  el('ajustes').scrollTop = 0;
+}
+function fecharConfig(): void { mostrar(voltarDaConfig); }
 
 // ---------- Placar ----------
 
@@ -343,7 +405,7 @@ function mostrarOrdem(o: Ordem | null): void {
 let somDoAnuncio = 0;
 /** A música nunca recomeça: só muda de arranjo conforme a cena. */
 function climaDaMusica(): Clima {
-  if (tela === 'menu' || tela === 'loja') return 'menu';
+  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
   if (tela !== 'correndo' && tela !== 'abertura') return 'abafada';
   if (partida.estado.voando) return 'ceu';
   return partida.fase === 'horda' ? 'horda' : partida.fase === 'boss' ? 'boss' : 'corrida';
@@ -405,6 +467,7 @@ function quadro(agora: number): void {
   ultimo = agora;
   naTela += dt;
   cena.medir(dt);
+  medirAparelho(dt);
   const e = partida.estado;
 
   if (tela === 'correndo') {
@@ -433,8 +496,8 @@ function quadro(agora: number): void {
     if (k >= 1) terminar();
   }
 
-  const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver';
-  const vitrine = tela === 'menu' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu');
+  const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver' || (tela === 'config' && voltarDaConfig === 'pausa');
+  const vitrine = tela === 'menu' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
   const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
   const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
   cena.desenhar(partida, x, y, d, parado ? 0 : dt, e.vivo && tela === 'correndo', vitrine);
@@ -454,7 +517,7 @@ function quadro(agora: number): void {
   if (relogio >= 0.5) {
     if (!el('painel').hidden) {
       const { calls, triangles } = cena.renderer.info.render;
-      el('painel').textContent = `${Math.round(quadros / relogio)} fps · ${velocidadeEm(d).toFixed(1)} m/s · ${calls} desenhos · ${Math.round(triangles / 1000)} mil triângulos · escala ${cena.escalaAtual} · partida ${partida.seed}`;
+      el('painel').textContent = `${Math.round(quadros / relogio)} fps · ${velocidadeEm(d).toFixed(1)} m/s · ${calls} desenhos · ${Math.round(triangles / 1000)} mil triângulos · gráfico ${NOME_DA_QUALIDADE[nivel].toLowerCase()} · escala ${cena.escalaAtual} · partida ${partida.seed}`;
     }
     quadros = relogio = 0;
   }
@@ -497,12 +560,15 @@ clicar('fechar-loja', fecharLoja);
 todos('[data-loja]').forEach((b) => b.addEventListener('click', () => abrirLoja()));
 todos('[data-menu]').forEach((b) => b.addEventListener('click', irParaMenu));
 todos('[data-aba]').forEach((b) => b.addEventListener('click', () => { loja.aba = b.dataset.aba as Aba; el('prateleira').scrollTop = 0; desenharLoja(); }));
-todos('[data-posicao]').forEach((b) => b.addEventListener('click', () => escolherPosicao(b.dataset.posicao as Posicao)));
+clicar('abrir-config', abrirConfig);
+clicar('fechar-config', fecharConfig);
+todos('[data-config]').forEach((b) => b.addEventListener('click', abrirConfig));
+todos('[data-secao]').forEach((b) => b.addEventListener('click', () => mostrarSecao(b.dataset.secao as Secao)));
+clicar('confirmar-escolha', confirmarEscolha);
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
-el('personagens').innerHTML = PERSONAGENS.map((p) => `<button type="button" data-personagem="${p.id}">${p.nome}</button>`).join('');
-todos('[data-personagem]').forEach((b) => b.addEventListener('click', () => escolherPersonagem(b.dataset.personagem as IdPersonagem)));
-todos('button[data-estilo]').forEach((b) => b.addEventListener('click', () => escolherEstilo(b.dataset.estilo as Estilo)));
-for (const k of ['calmo', 'mudo', 'semMusica'] as const) el(k).addEventListener('change', () => preferir(k, el<HTMLInputElement>(k).checked));
+el('personagens').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-personagem]'); if (b) escolherPersonagem(b.dataset.personagem as IdPersonagem); });
+el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<button type="button" data-primeiro="${p.id}">${icone(p.id)}${p.nome}</button>`).join('');
+todos('[data-primeiro]').forEach((b) => b.addEventListener('click', () => considerar(b.dataset.primeiro as IdPersonagem)));
 todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } som.dormir(document.hidden); });
@@ -511,13 +577,13 @@ window.addEventListener('resize', ajustarTela);
 window.addEventListener('contextmenu', (ev) => { if (celular || tela === 'correndo') ev.preventDefault(); });
 
 jogo.classList.toggle('celular', celular);
-preferir('calmo', prefs.calmo);
-preferir('mudo', prefs.mudo);
-preferir('semMusica', prefs.semMusica);
-escolherPersonagem(progresso.personagem);
-escolherPosicao(prefs.posicao);
-escolherEstilo(prefs.estilo);
-mostrar('menu');
+cena.aoTrocarDeMapa = () => som.portal();
+aplicar();
+usarNivel(nivel);
+desenharPersonagens();
+ajustarTela();
+cena.irParaEsquina();
+if (jaEscolheu(progresso)) { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); } else { considerar('menino'); mostrar('escolha'); }
 cena.renderer.setAnimationLoop(quadro);
 
 // Só para os testes automáticos: fica fora da versão publicada.
@@ -528,8 +594,10 @@ if (import.meta.env.MODE === 'teste') {
     progresso, registro, ARMAS, renderer: cena.renderer,
     desenharLoja, mostrarSaldo, mirar: (x: number, y: number, f: number) => cena.mirar(x, y, f, partida),
     /** Começa uma partida escolhida; o robô joga até `parar` devolver true, num instante. */
-    ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true) {
+    ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true, mapa?: 'saopaulo' | 'neon') {
+      if (tela === 'escolha') confirmarEscolha();
       correr();
+      if (mapa) cena.sortearMapa(mapa);
       cena.semAbertura();
       mostrar('correndo');
       partida = novaPartida(seed);
@@ -541,5 +609,6 @@ if (import.meta.env.MODE === 'teste') {
       return partida.estado.tempo;
     },
     soltarRobo() { robo = null; },
+    mapa: (m: 'saopaulo' | 'neon') => cena.sortearMapa(m), nivel: usarNivel, get nivelAtual() { return nivel; }, cena,
   } });
 }

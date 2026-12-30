@@ -1,4 +1,4 @@
-"""O cenário "Quebrada": casas, rua, postes, objetos e obstáculos, peça por peça.
+"""O mapa São Paulo: prédios, rua, viaduto, objetos e obstáculos, peça por peça.
 
 No Blender: x é a distância da rua (a fachada olha para +x), y corre ao longo da rua, z é a altura.
 O canal alfa da cor diz de que a superfície é feita; o desenho do tijolo e da chapa ondulada nasce no shader do jogo.
@@ -11,12 +11,13 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from malha import Malha, cor, misto, material_cor
 
-LISO, TIJOLO, ONDA, VIDRO, LUZ, CACO = 1.0, .8, .6, .4, .2, .0
+# Cada código vira um desenho no shader (src/render/saopaulo.ts).
+LISO, PASTILHA, TIJOLO, ONDA, FACHADA, VIDRO, LUZ, ESPELHO, PEDRA = 1.0, .875, .75, .625, .5, .375, .25, .125, .0
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 LOTE = 11
 C = {n: cor(h) for n, h in dict(tijolo='#c8683f', tijolo2='#b4583a', concreto='#b3a596', cimento='#94887f', reboco='#dccbb0', creme='#fff0d2', branco='#fff8ea', turquesa='#2fb5ab', verde='#5fa84e', folha='#3f8f45', folha2='#6fb544',
     amarelo='#ffc02e', laranja='#ff7a2b', vermelho='#e2422f', rosa='#f27fa0', azul='#2f6fd6', agua='#2c86e0', agua2='#1f66b8', anil='#33427f', ferro='#5d5560', escuro='#2b2230', madeira='#b9804c', madeira2='#8f5c36', vidro='#39566b', luz='#ffd98a', ciano='#35e0e6',
-    pular='#ffc53d', abaixar='#19cfe0', desviar='#ff3040', subir='#3fe07a', barro='#a9713f', asfalto='#5b5564', faixa='#ffeccb', guia='#cdbfae', calcada='#a99c92', gelo='#dfeaf0', roxo='#7b4bb0', caramelo='#c98743').items()}
+    pular='#ffc53d', abaixar='#19cfe0', desviar='#ff3040', subir='#3fe07a', barro='#a9713f', asfalto='#5b5564', faixa='#ffeccb', guia='#cdbfae', calcada='#a99c92', gelo='#dfeaf0', roxo='#7b4bb0', bege='#cbb79a', cinza='#9a9aa0', grafite='#4d4f59', gelo2='#b9c4cc', vinho='#7c2f36', oliva='#7d8465', salmao='#d99a7e', ipe='#ffcf2a', ipe2='#ffb300', telha='#b5563a', placa='#1f55b5',  caramelo='#c98743').items()}
 FONTE = None
 # De longe ninguém vê vaso nem vergalhão: a versão distante das casas pula os enfeites.
 LONGE = False
@@ -108,6 +109,11 @@ def porta_aco(m, x, y, w, k, arte=0, h=2.7, aberta=0.0):
     elif arte == 3:
         forma([(-.15, 2.4), (.55, 2.4), (.2, 1.6), (-.45, 1.45)], C['amarelo']); forma([(-.45, 1.45), (.65, 1.6), (.62, 1.35), (.0, 1.25)], C['amarelo'], .006); forma([(.05, 1.3), (.63, 1.4), (-.5, .3)], C['amarelo'])
         for i in range(5): forma([(-w / 2, .2 + i * .1), (w / 2, .2 + i * .1), (w / 2, .25 + i * .1), (-w / 2, .25 + i * .1)], C['rosa'])
+    elif arte == 5:
+        for i in range(4):
+            for j in range(5):
+                a, b = -w / 2 + w * i / 4, .15 + j * .5; e = w / 4; k = [C['ipe'], C['turquesa'], C['vermelho'], C['creme']][(i + j) % 4]
+                forma([(a, b), (a + e, b), (a, b + .5)] if (i * 3 + j) % 2 else [(a + e, b), (a + e, b + .5), (a, b + .5)], k)
     elif arte == 4:
         for i in range(7):
             a = math.pi * (.08 + .84 * i / 6)
@@ -216,137 +222,214 @@ def corpo(m, y, w, z, h, k, mat, x=0.0, fundo=6.0, laje=True, pilares=True):
     if laje: m.cubo((x - fundo / 2 + .1, y, z + h + .09), (fundo + .36, w + .1, .2), C['concreto'], topo=C['cimento'])
 
 
+def pixo(m, x, y, z, larg, alt, k=None, semente=0):
+    """Letras de pixo inventadas: hastes altas e pontudas, sem dizer nada."""
+    r = random.Random(semente); k = k or C['escuro']; a = y - larg / 2
+    while a < y + larg / 2 - .3:
+        w = r.uniform(.28, .5); t = .07
+        tr = [((a, z), (a + w * .15, z + alt))]
+        if r.random() < .7: tr.append(((a + w * .15, z + alt), (a + w, z + alt * r.uniform(.45, .7))))
+        if r.random() < .7: tr.append(((a + w * .1, z + alt * .45), (a + w, z + alt * r.uniform(0, .2))))
+        if r.random() < .5: tr.append(((a + w, z), (a + w * .8, z + alt)))
+        for (y0, z0), (y1, z1) in tr:
+            d = Vector((0, y1 - y0, z1 - z0)); L = d.length; d /= L; n = Vector((0, -d.z, d.y)) * t / 2; p, q = Vector((x, y0, z0)), Vector((x, y1, z1))
+            m.chapa([p - n, p + n, q + n * .5, q - n * .5], k, olha=X)
+        a += w + r.uniform(.1, .22)
+
+
+def cobertura(m, x, y, z, larg, k, prof=1.3):
+    """Marquise de concreto com luz embaixo."""
+    m.cubo((x + prof / 2, y, z), (prof, larg, .22), k, topo=misto(k, C['escuro'], .25)); m.cubo((x + prof - .02, y, z), (.08, larg + .04, .3), misto(k, C['branco'], .3))
+    for i in range(0 if LONGE else 3): m.cubo((x + prof * .5, y + (i - 1) * larg * .3, z - .13), (.5, .16, .05), C['luz'], mat=LUZ)
+
+
+def telhado(m, x, y, z, larg, fundo, alto, k):
+    """Duas águas de telha, com beiral."""
+    a, b = y - larg / 2 - .15, y + larg / 2 + .15
+    for x0, z0, x1, z1 in ((x + .45, z - .12, x - fundo / 2, z + alto), (x - fundo - .3, z - .1, x - fundo / 2, z + alto)):
+        m.chapa([(x0, a, z0), (x0, b, z0), (x1, b, z1), (x1, a, z1)], k, ONDA, Z)
+        m.chapa([(x0, a, z0 - .1), (x0, b, z0 - .1), (x0, b, z0), (x0, a, z0)], misto(k, C['escuro'], .3), olha=(x0 - x1, 0, .01))
+    for e, s in ((a + .15, -1), (b - .15, 1)): m.chapa([(x, e, z - .1), (x - fundo, e, z - .1), (x - fundo / 2, e, z + alto - .05)], C['reboco'], olha=(0, s, 0))
+
+
 # ---------- Lotes ----------
 
-def lote_bar():
-    m = Malha(); random.seed(1)
-    corpo(m, 0, 10.9, 0, 3.4, C['turquesa'], LISO); m.cubo((.03, 0, .45), (.08, 10.9, .9), C['anil'])
-    porta_aco(m, 0, -2.4, 4.2, C['vermelho'], aberta=.86); porta_aco(m, 0, 2.55, 2.7, C['anil'], 1); porta(m, 0, 4.75, C['amarelo'])
-    placa(m, .02, -2.4, 3.05, 4.6, .75, 'LANCHES', C['amarelo'], C['vermelho'])
-    toldo(m, .1, 2.55, 3.35, 3.2, C['vermelho'], C['creme'])
-    corpo(m, -1.2, 8.4, 3.6, 3.0, C['tijolo'], TIJOLO, -.15)
-    for y, a in ((-3.8, 0), (-1.2, 1), (1.4, 0)): janela(m, -.15, y, 5.2, acesa=bool(a), grade=not a)
-    ar(m, -.15, 2.6, 6.1)
-    m.cubo((.45, -1.2, 3.72), (1.2, 8.2, .16), C['concreto']); guarda(m, 1.0, -5.2, 2.8, 3.78, C['azul'])
-    planta(m, .7, -4.6, 3.8, 1, semente=3); planta(m, .7, 2.2, 3.8, .8, C['turquesa'], 4)
-    roupa(m, .75, -3.6, 1.5, 5.75, 2)
-    corpo(m, -3.2, 4.4, 6.8, 2.7, C['rosa'], LISO, -.6, 5); janela(m, -.6, -3.2, 8.2, 1.5, 1.1, C['branco'], True)
-    m.cubo((-1.2, 1.2, 7.15), (.14, 3.6, .7), C['tijolo2'], mat=TIJOLO)
-    for y in (3.6, 5.2): vergalhao(m, -.5, y, 3.6)
-    vergalhao(m, -1, 2.8, 6.8); caixa_dagua(m, -2, 1.6, 6.8); antena(m, -1.4, .2, 6.8); caixa_dagua(m, -2.4, -3.2, 9.7, .55); escada(m, -.05, 5.3, 3.3, 3.6, 6.7, .8)
+def lote_padaria():
+    """Prédio antigo de pastilha, padaria embaixo."""
+    m = Malha(); random.seed(1); A = 19.6
+    corpo(m, 0, 10.8, 0, 3.7, C['branco'], PASTILHA)
+    porta_aco(m, 0, -2.2, 5.4, C['vermelho'], h=2.8, aberta=.9); porta(m, 0, 2.2, C['vinho'], 1.3, 2.4); porta_aco(m, 0, 4.2, 2.1, C['grafite'], 5)
+    cobertura(m, 0, 0, 3.62, 10.8, C['concreto'], 1.5); placa(m, 1.42, -2.2, 4.15, 5.0, .85, 'PADARIA', C['vermelho'], C['amarelo'], C['branco'])
+    m.painel((0, 0, (A + 3.7) / 2), Y, Z, 10.8, A - 3.7, C['bege'], PASTILHA, 6, 8)
+    for s in (-1, 1): m.painel((-3.5, s * 5.4, A / 2), (-s, 0, 0), Z, 7, A, C['reboco'], FACHADA, 3, 6)
+    for f in range(5):
+        z = 5.4 + f * 3.0
+        for y in (-4.1, -1.35, 1.35, 4.1): janela(m, 0, y, z, 1.7, 1.35, C['branco'] if y * f % 2 else C['cimento'], acesa=random.random() < .3)
+        m.cubo((.08, 0, z + 1.4), (.2, 10.9, .16), C['salmao'])
+        if f % 2: ar(m, 0, -2.7, z - .3)
+        else: ar(m, 0, 2.75, z - .2)
+    m.cubo((-3.4, 0, A + .1), (7.2, 11, .3), C['concreto'], topo=C['cimento']); m.cubo((.02, 0, A + .7), (.2, 10.9, 1.0), C['reboco']); pixo(m, .13, 0, A + .3, 9.6, .8, semente=3)
+    caixa_dagua(m, -3, -2.5, A + .2, .9, C['cimento']); antena(m, -1.4, 3.6, A + .2); m.cubo((-3.4, 2, A + 1.3), (2.6, 3, 2.4), C['reboco'])
     return m
 
 
-def lote_mercado():
-    m = Malha(); random.seed(2)
-    corpo(m, -2.7, 5.4, 0, 3.5, C['amarelo'], LISO); corpo(m, 2.75, 5.4, 0, 3.1, C['tijolo'], TIJOLO)
-    porta_aco(m, 0, -2.7, 4.4, C['verde'], aberta=.8); placa(m, .02, -2.7, 3.15, 5.0, .72, 'MERCADINHO', C['branco'], C['verde'], C['vermelho'])
-    porta(m, 0, 1.0, C['azul']); janela(m, 0, 3.3, 1.65, 1.8, 1.15, C['azul'], True)
-    for i in range(0 if LONGE else 4):
-        y = -4.5 + i * .8
-        m.cubo((.75, y, .32), (.6, .68, .5), C['madeira'], giro=.05 * i); 
-        for j in range(8): m.bola((.6 + (j % 3) * .15, y - .2 + (j // 3) * .19, .62), (.1, .1, .1), [C['laranja'], C['vermelho'], C['folha2'], C['amarelo']][i], {}, 6, 4)
-    corpo(m, -1.6, 7.6, 3.7, 2.9, C['reboco'], LISO, -.1)
-    for y in (-4.3, -1.9, .7): janela(m, -.1, y, 5.2, 1.2, 1.2, C['verde'])
-    corpo(m, 3.95, 3.0, 3.3, 2.8, C['tijolo2'], TIJOLO, -1.2, 5); janela(m, -1.2, 3.95, 4.8, 1.1, 1.0, C['branco'], acesa=True)
-    guarda(m, .1, 2.4, 5.4, 3.3); planta(m, -.3, 4.8, 3.3, 1.1, C['rosa'], 8); planta(m, -.3, 3.2, 3.3, .8, semente=9)
-    corpo(m, -3.0, 4.6, 6.8, 2.8, C['tijolo'], TIJOLO, -.9, 5); janela(m, -.9, -3.0, 8.2, 1.7, 1.15, C['cimento'])
-    roupa(m, -.3, -.4, 2.0, 8.4, 5); cil(m, (-.3, -.4, 6.8), (-.3, -.4, 8.45), .03, C['ferro'], seg=6); cil(m, (-.3, 2.0, 6.8), (-.3, 2.0, 8.45), .03, C['ferro'], seg=6)
-    caixa_dagua(m, -2.2, 1.0, 6.8, .7); antena(m, -1.5, -4.6, 9.8, -1); caixa_dagua(m, -2.6, -2.4, 9.8, .6, C['agua2'])
-    for y in (-5.0, -1.0): vergalhao(m, -1.2, y, 9.8)
-    vergalhao(m, -1.5, 5.1, 6.3); ar(m, -.1, -.6, 6.1)
+def lote_galeria():
+    """Galeria de lajes curvas, uma sobre a outra."""
+    m = Malha(); random.seed(2); n = 6 if LONGE else 14
+    corpo(m, 0, 10.8, 0, 3.6, C['grafite'], LISO, -1.2)
+    for y, k in ((-3.7, 'ciano'), (0, 'rosa'), (3.7, 'amarelo')): m.cubo((-1.15, y, 1.5), (.1, 3.1, 2.6), misto(C['luz'], C[k], .3), mat=LUZ); m.cubo((-1.05, y, 3.0), (.12, 2.6, .42), C[k], mat=LUZ)
+    if not LONGE: m.cubo((1.0, 0, 3.05), (.1, 5.2, .8), C['escuro']); texto(m, 'GALERIA', (1.06, 0, 3.05), .5, C['ipe'], 4.6, prof=.01)
+    for y in (-5.2, -1.85, 1.85, 5.2): cil(m, (-.25, y, 0), (-.25, y, 3.6), .2, C['concreto'], seg=10)
+    f = lambda t: .1 + .75 * math.sin(t * math.pi * 1.5 + .6)
+    for i in range(6):
+        z = 3.6 + i * 2.7
+        for j in range(n):
+            a, b = -1 + 2 * j / n, -1 + 2 * (j + 1) / n
+            p = [(f(a), a * 5.4, z), (f(b), b * 5.4, z)]
+            for h0, h1, k in ((0, .55, 'creme'),): m.chapa([p[0], p[1], (p[1][0], p[1][1], z + h1), (p[0][0], p[0][1], z + h1)], C[k], olha=X)
+            m.chapa([(-3, a * 5.4, z + .55), p[0][:2] + (z + .55,), p[1][:2] + (z + .55,), (-3, b * 5.4, z + .55)], C['cimento'], olha=Z); m.chapa([(-3, a * 5.4, z), p[0], p[1], (-3, b * 5.4, z)], C['concreto'], olha=-Z)
+        if i < 5: m.painel((-1.5, 0, z + 1.65), Y, Z, 10.8, 2.2, C['vidro'], FACHADA, 4, 1)
+    for s in (-1, 1): m.painel((-4, s * 5.4, 10), (-s, 0, 0), Z, 6.2, 20, C['creme'], FACHADA, 3, 6)
+    m.painel((-4, 0, 17.65), X, Y, 7, 10.8, C['cimento']); m.cubo((-3.5, -2, 18.6), (3, 4, 2.2), C['creme']); antena(m, -2, 3, 17.7); caixa_dagua(m, -3.5, 3, 17.7, .9, C['cimento'])
     return m
 
 
-def lote_mural():
-    """Empena com pintura grande: pipa, sol e onda, desenho deste jogo."""
-    m = Malha(); random.seed(3)
-    corpo(m, 0, 10.9, 0, 3.3, C['concreto'], LISO); corpo(m, 0, 10.9, 3.5, 6.2, C['creme'], LISO, 0)
-    for i, (y, k, a) in enumerate(((-3.9, 'amarelo', 2), (-1.2, 'anil', 3), (1.5, 'turquesa', 4))): porta_aco(m, 0, y, 2.35, C[k], a)
-    porta(m, 0, 4.2, C['vermelho']); planta(m, .5, 3.2, 0, 1.3, C['turquesa'], 21); planta(m, .5, 5.1, 0, 1.0, C['amarelo'], 22)
-    q = .02
-    def f(pts, c, e): m.chapa([(q + e, a, b) for a, b in pts], c, olha=X)
-    f([(-5.4, 3.6), (5.4, 3.6), (5.4, 9.65), (-5.4, 9.65)], C['turquesa'], 0)
-    for i in range(16):
-        a, b = 2 * math.pi * i / 16, 2 * math.pi * (i + .5) / 16
-        f([(2.6, 7.4), (2.6 + 2.15 * math.cos(a), 7.4 + 2.15 * math.sin(a)), (2.6 + 2.15 * math.cos(b), 7.4 + 2.15 * math.sin(b))], C['amarelo'], .006)
-    f([(2.6 + 1.35 * math.cos(i * math.pi / 12), 7.4 + 1.35 * math.sin(i * math.pi / 12)) for i in range(24)], C['laranja'], .012)
-    for i, c in enumerate(('anil', 'rosa', 'vermelho')):
-        for j in range(18):
-            g = lambda t: 5.9 - i * .75 + .42 * math.sin(t * 1.15 + i * 1.3)
-            a0, a1 = -5.4 + 10.8 * j / 18, -5.4 + 10.8 * (j + 1) / 18
-            f([(a0, 3.6), (a1, 3.6), (a1, g(a1)), (a0, g(a0))], C[c], .018 + i * .006)
-    # pipa com rabiola
-    cx, cz = -2.3, 7.9
-    f([(cx, cz - 1.35), (cx + 1.05, cz + .25), (cx, cz)], C['vermelho'], .04); f([(cx, cz), (cx + 1.05, cz + .25), (cx, cz + 1.15)], C['creme'], .04)
-    f([(cx, cz + 1.15), (cx - 1.05, cz + .25), (cx, cz)], C['vermelho'], .04); f([(cx, cz), (cx - 1.05, cz + .25), (cx, cz - 1.35)], C['creme'], .04)
-    for i in range(5):
-        a, b = cx + .35 * math.sin(i * 1.5) + i * .25, cz - 1.6 - i * .42
-        f([(a - .25, b + .1), (a, b), (a - .25, b - .12)], C['amarelo'], .044); f([(a, b), (a + .25, b + .1), (a + .25, b - .12)], C['amarelo'], .044)
-    m.cubo((-2.9, 0, 10.2), (.18, 10.9, .8), C['tijolo'], mat=TIJOLO)
-    caixa_dagua(m, -1.8, -3.4, 9.9, .75); caixa_dagua(m, -1.8, -1.6, 9.9, .75); antena(m, -1.0, 2.2, 9.9); antena(m, -1.4, 4.1, 9.9, -1)
-    guarda(m, -.1, 0.4, 5.4, 9.9, C['ferro']); planta(m, -.6, 1.4, 9.9, 1.2, semente=31)
+def lote_empena():
+    """Comércio baixo e, atrás, a parede cega do prédio com um mural de pássaro na garoa."""
+    m = Malha(); random.seed(3); A = 23
+    corpo(m, -2.75, 5.4, 0, 3.6, C['anil'], LISO); corpo(m, 2.75, 5.4, 0, 3.3, C['tijolo'], TIJOLO)
+    porta_aco(m, 0, -2.75, 4.2, C['roxo'], 2); placa(m, .02, -2.75, 3.15, 4.7, .75, 'LAN HOUSE', C['escuro'], C['ciano'], C['ciano'])
+    porta_aco(m, 0, 2.0, 2.9, C['amarelo'], 3); porta(m, 0, 4.4, C['verde']); toldo(m, .1, 2.0, 3.1, 3.1, C['verde'], C['branco']); pixo(m, .03, 2.7, 2.62, 4.6, .55, C['branco'], 9)
+    vergalhao(m, -.5, 5.0, 3.4); planta(m, -.6, .6, 3.4, 1.2, C['cimento'], 5); ar(m, -.1, -4.9, 4.4)
+    x = -2.2
+    m.painel((x, 0, A / 2 + 1.8), Y, Z, 10.8, A - 3.6, C['turquesa'], LISO, 6, 8)
+    for s in (-1, 1): m.painel((x - 3, s * 5.4, A / 2), (-s, 0, 0), Z, 6, A, C['bege'], FACHADA, 2, 4)
+    m.cubo((x - 3, 0, A + .1), (6.3, 11, .4), C['concreto'], topo=C['cimento']); caixa_dagua(m, x - 3, 1, A + .3, 1, C['cimento'])
+    def f(pts, c, e): m.chapa([(x + e, a, b) for a, b in pts], c, olha=X)
+    def disco(cy, cz, r, c, e, n=20, a0=0, a1=2 * math.pi, rz=None): f([(cy + math.cos(a0 + (a1 - a0) * i / n) * r, cz + math.sin(a0 + (a1 - a0) * i / n) * (rz or r)) for i in range(n + (a1 - a0 < 6.2))], c, e)
+    disco(1.6, 17.5, 3.1, C['laranja'], .02, 28); disco(1.6, 17.5, 2.3, C['ipe'], .03, 24)
+    for i in range(15):
+        a, b = -5.2 + (i * 2.71) % 10.4, 6.2 + (i * 4.37) % 15
+        f([(a, b), (a + .09, b), (a - .35, b + 1.7), (a - .44, b + 1.7)], C['branco'], .035)
+    # cidade no rodapé do mural
+    for i, (y, h, c) in enumerate(((-4.7, 3.2, 'anil'), (-3.1, 5.0, 'roxo'), (-1.6, 3.9, 'anil'), (.1, 5.6, 'roxo'), (1.8, 4.2, 'anil'), (3.3, 6.1, 'roxo'), (4.7, 3.6, 'anil'))): f([(y - .75, 3.6), (y + .75, 3.6), (y + .75, 3.6 + h), (y - .75, 3.6 + h)], C[c], .04 + .002 * i)
+    # o bem-te-vi
+    corpo_p = [(-3.6, 11.2), (-1.2, 10.0), (1.1, 10.3), (2.4, 12.0), (2.5, 14.2), (1.4, 15.6), (-.2, 15.2), (-1.6, 13.4)]
+    f(corpo_p, C['ipe'], .06); f([(-5.3, 9.0), (-1.6, 10.6), (.2, 12.6), (-.6, 14.3), (-2.4, 12.8)], C['madeira2'], .075); f([(-4.6, 9.8), (-1.4, 11.4), (-.6, 12.8), (-2.0, 12.2)], C['madeira'], .085)
+    disco(1.7, 15.3, 1.55, C['escuro'], .09); f([(.3, 15.9), (3.1, 15.9), (3.0, 16.5), (.5, 16.5)], C['branco'], .1); f([(.25, 14.9), (3.1, 14.7), (2.6, 13.7), (.9, 13.7)], C['branco'], .1)
+    f([(3.1, 15.7), (4.9, 15.2), (3.1, 14.9)], C['escuro'], .11); disco(2.25, 15.45, .26, C['branco'], .12, 12); disco(2.3, 15.45, .13, C['escuro'], .13, 10); f([(.9, 16.8), (2.5, 16.8), (1.7, 17.4)], C['ipe'], .1)
+    for y in (-.2, .7): f([(y, 10.4), (y + .14, 10.4), (y + .3, 9.3), (y + .16, 9.3)], C['escuro'], .055)
+    f([(-5.4, 9.2), (5.4, 9.0), (5.4, 9.12), (-5.4, 9.32)], C['escuro'], .06)
     return m
 
 
-def lote_vila():
-    """Casinhas subindo, com escada e puxadinho."""
-    m = Malha(); random.seed(4)
-    corpo(m, -3.6, 3.7, 0, 3.0, C['rosa'], LISO, 0, 6); porta(m, 0, -4.6, C['branco']); janela(m, 0, -2.9, 1.7, 1.2, 1.1, C['branco'], True)
-    corpo(m, -3.6, 3.7, 3.2, 2.8, C['tijolo'], TIJOLO, -.2, 6); janela(m, -.2, -3.6, 4.7, 1.5, 1.1, C['azul'], acesa=True)
-    corpo(m, 2.0, 7.0, 0, 3.2, C['tijolo'], TIJOLO, -1.6, 5)
-    escada(m, -1.55, -1.3, 1.6, 0, 3.3, 1.2); porta(m, -1.6, 2.6, C['verde']); janela(m, -1.6, 4.4, 1.7, 1.3, 1.1, C['branco'], True)
-    m.cubo((-.75, 4.0, .5), (.16, 3.0, 1.0), C['reboco'], topo=C['cimento'])
-    for i, k in enumerate(('laranja', 'turquesa', 'amarelo')): planta(m, -.75, 3.0 + i * .9, 1.0, .9, C[k], 40 + i)
-    corpo(m, 2.6, 5.8, 3.4, 2.9, C['amarelo'], LISO, -1.9, 5); porta_y = 1.0
-    janela(m, -1.9, 1.3, 4.9, 1.2, 1.2, C['vermelho']); janela(m, -1.9, 3.9, 4.9, 1.6, 1.2, C['vermelho'], acesa=True)
-    corpo(m, 3.6, 3.7, 6.5, 2.7, C['tijolo2'], TIJOLO, -2.4, 4); janela(m, -2.4, 3.6, 7.9, 1.5, 1.1, C['cimento'])
-    corpo(m, -3.9, 3.1, 6.2, 2.6, C['azul'], LISO, -1.0, 4.5); janela(m, -1.0, -3.9, 7.6, 1.1, 1.0, C['branco'], True)
-    m.cubo((-2.6, -3.8, 9.3), (4.2, 3.8, .08), C['ferro'], mat=ONDA)
-    caixa_dagua(m, -3.2, .6, 6.5, .66); antena(m, -2.3, 1.5, 6.5); roupa(m, -2.0, -1.6, 1.4, 7.9, 9); caixa_dagua(m, -3.6, 3.6, 9.4, .6); antena(m, -2.8, 4.9, 9.4, -1)
-    guarda(m, -.25, -5.4, -1.8, 6.2, C['branco']); planta(m, -.6, -5.0, 6.2, .9, semente=44)
-    for y in (0, 1.6): vergalhao(m, -2.3, y, 6.5)
+def lote_vidro():
+    """Torre espelhada de escritório, com praça na entrada."""
+    m = Malha(); random.seed(4); A = 34
+    for z, w, x in ((0, 9.6, -1.4),):
+        m.painel((x, 0, 2.4), Y, Z, w, 4.8, C['luz'], LUZ, 1, 1)
+        for i in range(8): m.cubo((x + .06, -w / 2 + w * i / 7, 2.4), (.12, .1, 4.8), C['ferro'])
+    m.cubo((-.4, 0, 4.9), (3.2, 7, .24), C['branco'], topo=C['cimento'])
+    for y in (-3.2, 3.2): cil(m, (.9, y, 0), (.9, y, 4.8), .11, C['branco'], seg=8)
+    m.painel((-.6, 0, (A + 4.8) / 2), Y, Z, 9.9, A - 4.8, C['azul'], ESPELHO, 3, 6)
+    for s in (-1, 1): m.painel((-4.6, s * 4.95, A / 2), (-s, 0, 0), Z, 8, A, C['azul'], ESPELHO, 2, 6)
+    for y in (-4.95, 0, 4.95): m.cubo((-.5, y, (A + 4.8) / 2), (.24, .2, A - 4.8), C['gelo'])
+    for z in range(5): m.cubo((-.52, 0, 9 + z * 5.4), (.2, 10, .3), C['gelo'])
+    m.cubo((-4.4, 0, A), (8, 10.2, .5), C['gelo'], topo=C['cimento'])
+    if not LONGE: m.tubo([((-4.4, 0, A + z), X, Y, r, r, k, {}) for z, r, k in ((.3, 2.6, C['cimento']), (.9, 2.6, C['cimento']), (.9, 2.2, C['laranja']), (.92, 1.6, C['cimento']))], 18)
+    for y in (-4.3, 4.3): m.cubo((.7, y, .3), (1.6, 1.5, .6), C['concreto'], topo=C['folha']); planta(m, .7, y, .5, 1.5, semente=int(y))
     return m
 
 
-def lote_barbearia():
+def lote_sobrado():
+    """Dois sobrados geminados de bairro, portão, garagem e muro grafitado."""
     m = Malha(); random.seed(5)
-    corpo(m, -2.75, 5.4, 0, 3.3, C['anil'], LISO); corpo(m, 2.75, 5.4, 0, 3.3, C['laranja'], LISO)
-    m.cubo((.02, -3.4, 1.55), (.06, 3.0, 1.9), C['luz'], mat=LUZ)
-    for y in (-4.9, -3.4, -1.9): m.cubo((.06, y, 1.55), (.1, .09, 2.0), C['branco'])
-    for z in (.55, 2.55): m.cubo((.06, -3.4, z), (.1, 3.1, .1), C['branco'])
-    porta(m, 0, -1.0, C['branco']); placa(m, .02, -2.9, 2.98, 4.6, .66, 'BARBEARIA', C['creme'], C['vermelho'], C['azul'])
-    for i in range(0 if LONGE else 6): m.tubo([((.42, -.28, 1.5 + (i + j) * .16), X, Y, .11, .11, [C['vermelho'], C['branco'], C['azul']][i % 3], {}) for j in (0, 1)], 10)
-    porta_aco(m, 0, 2.4, 3.6, C['roxo'], 2); placa(m, .02, 2.6, 3.02, 4.6, .7, 'LAN HOUSE', C['escuro'], C['ciano'], C['ciano'])
-    corpo(m, 0, 10.7, 3.5, 2.9, C['tijolo'], TIJOLO, -.1)
-    for i, y in enumerate((-4, -1.4, 1.4, 4)): janela(m, -.1, y, 5.1, 1.35, 1.15, [C['branco'], C['cimento']][i % 2], i == 2, i == 0)
-    ar(m, -.1, -2.7, 6.0); ar(m, -.1, 2.7, 5.9)
-    corpo(m, 2.4, 5.6, 6.6, 2.8, C['turquesa'], LISO, -.7, 5); janela(m, -.7, 1.1, 8.0, 1.2, 1.1, C['branco'], True); janela(m, -.7, 3.7, 8.0, 1.2, 1.1, C['branco'], acesa=True)
-    corpo(m, 3.4, 3.4, 9.6, 2.5, C['tijolo2'], TIJOLO, -1.4, 4); janela(m, -1.4, 3.4, 10.8, 1.2, 1.0, C['cimento'])
-    # laje com churrasco: cadeiras e guarda-sol
-    guarda(m, -.1, -5.3, -.5, 6.6); cil(m, (-1.4, -2.8, 6.6), (-1.4, -2.8, 8.7), .04, C['branco'], seg=6)
-    for i in range(8):
-        a, b = math.pi * i / 4, math.pi * (i + 1) / 4
-        for p in ([(-1.4, -2.8, 8.95), (-1.4 + 1.3 * math.cos(a), -2.8 + 1.3 * math.sin(a), 8.4), (-1.4 + 1.3 * math.cos(b), -2.8 + 1.3 * math.sin(b), 8.4)],): m.chapa(p, C['vermelho'] if i % 2 else C['amarelo']); m.chapa(p[::-1], C['madeira2'])
-    cadeira(m, -.8, -3.7, 6.7, .4); cadeira(m, -.9, -1.9, 6.7, 2.4, C['branco']); caixa_dagua(m, -2.8, .2, 9.6, .6); antena(m, -1.0, 4.9, 9.6); caixa_dagua(m, -3.2, 3.2, 12.3, .55, C['agua2'])
+    for y, k, j in ((-2.75, 'salmao', 'branco'), (2.75, 'oliva', 'creme')):
+        corpo(m, y, 5.4, 0, 6.1, C[k], LISO, -2.0, 6, laje=False); telhado(m, -2.0, y, 6.2, 5.4, 6, 1.7, C['telha'])
+        janela(m, -2.0, y - 1.1, 4.7, 1.5, 1.2, C[j], True); janela(m, -2.0, y + 1.3, 4.7, 1.1, 1.2, C[j], acesa=y > 0); porta(m, -2.0, y + 1.6, C['madeira2']); janela(m, -2.0, y - .9, 1.7, 1.7, 1.2, C[j], True)
+        m.cubo((-1.95, y, 3.2), (.24, 5.4, .2), C[j]); ar(m, -2.0, y + .2, 3.7)
+    # muro e portões na calçada
+    m.cubo((-.1, -4.6, 1.1), (.2, 1.7, 2.2), C['reboco'], topo=C['cimento']); m.cubo((-.1, .5, 1.1), (.2, 1.5, 2.2), C['reboco'], topo=C['cimento']); m.cubo((-.1, 4.9, 1.1), (.2, 1.1, 2.2), C['tijolo'], mat=TIJOLO, topo=C['cimento'])
+    for y0, y1, k in ((-3.75, -.25, 'ferro'), (1.25, 4.35, 'anil')):
+        n = 2 if LONGE else 12
+        for i in range(n + 1): m.cubo((-.1, y0 + (y1 - y0) * i / n, 1.1), (.05, .06, 2.1), C[k])
+        for z in (.15, 1.1, 2.1): m.cubo((-.1, (y0 + y1) / 2, z), (.06, y1 - y0, .07), C[k])
+    pixo(m, .02, -4.6, .5, 1.4, 1.3, C['azul'], 12); planta(m, -1.2, -4.8, 0, 1.6, C['laranja'], 14); planta(m, -1.1, .6, 0, 1.9, C['cimento'], 15)
+    m.cubo((-.6, .5, 2.9), (.8, .9, .7), C['branco'])
+    # atrás, um prédio de fundo
+    m.painel((-8.2, 0, 11), Y, Z, 10.6, 16, C['gelo2'], FACHADA, 3, 4)
+    antena(m, -4.5, -1, 7.6); antena(m, -4.8, 4, 7.5, -1); caixa_dagua(m, -6.4, 1.4, 6.6, .6, C['agua2'])
     return m
 
 
 def lote_obra():
-    """Prédio em obra: laje batida, escoras e tela."""
+    """Esqueleto de concreto subindo atrás do tapume."""
     m = Malha(); random.seed(6)
-    corpo(m, 0, 10.6, 0, 3.2, C['tijolo'], TIJOLO); porta_aco(m, 0, -3.0, 3.4, C['cimento'], 3); porta(m, 0, .2, C['verde']); janela(m, 0, 3.0, 1.7, 2.0, 1.2, C['cimento'], True)
-    placa(m, .02, 3.0, 2.85, 3.4, .55, 'CONSERTO', C['laranja'], C['branco'])
-    corpo(m, 0, 10.6, 3.4, 2.9, C['tijolo2'], TIJOLO, 0)
-    for y in (-3.6, 0, 3.6): m.cubo((.0, y, 4.95), (.08, 1.5, 1.3), C['escuro']); m.cubo((.03, y, 4.25), (.18, 1.8, .12), C['concreto'])
-    for z in (9.5,): m.cubo((-2.9, 0, z), (6.2, 10.7, .22), C['concreto'], topo=C['cimento'])
-    for y in (-5.1, -1.7, 1.7, 5.1):
-        for x in (-.2, -5.4): m.cubo((x, y, 7.95), (.3, .3, 3.1), C['concreto'])
-    for i in range(9): cil(m, (-.9 - (i % 2) * 1.6, -4.4 + i * 1.1, 6.5), (-.9 - (i % 2) * 1.6, -4.4 + i * 1.1, 9.4), .04, C['madeira'], seg=5)
-    m.painel((.12, 3.4, 8.0), Y, Z, 3.4, 2.6, C['folha'], ONDA, 4, 3); m.cubo((-4, -1, 7.2), (.18, 7.0, 1.4), C['tijolo'], mat=TIJOLO)
-    for y in (-5.1, -1.7, 1.7, 5.1): vergalhao(m, -.3, y, 9.6, .9)
-    caixa_dagua(m, -3, -2.5, 9.6, .8); m.cubo((-1.4, -3.6, 6.8), (1.3, 1.6, .6), C['tijolo'], mat=TIJOLO); antena(m, -1, 3.3, 9.6)
+    for i in range(1 if LONGE else 9): m.cubo((0, 0 if LONGE else -4.8 + i * 1.2, 1.25), (.08, 10.8 if LONGE else 1.18, 2.5), C['folha'] if i % 2 else misto(C['folha'], C['escuro'], .12))
+    m.cubo((.03, 0, 2.55), (.16, 10.9, .14), C['madeira2']); pixo(m, .05, -2.2, .7, 5.4, 1.2, C['branco'], 21)
+    for i, k in enumerate(('amarelo', 'rosa', 'creme', 'ciano')): m.cubo((.06, 1.6 + i * .95, 1.45), (.02, .84, 1.2), C[k]); m.cubo((.075, 1.6 + i * .95, 1.6), (.02, .5, .5), C[('vermelho', 'anil', 'laranja', 'escuro')[i]])
+    for f in range(6):
+        z = 3.4 + f * 3.1
+        m.cubo((-4, 0, z), (6.6, 10.8, .26), C['concreto'], topo=C['cimento'])
+        if f < 5:
+            for y in (-5, -1.7, 1.7, 5):
+                for x in ((-.9,) if LONGE else (-.9, -7)): m.cubo((x, y, z + 1.55), (.34, .34, 3.1), C['concreto'])
+            if f < 3: m.painel((-1.4, [-3.3, 0, 3.3][f], z + 1.5), Y, Z, 3.1, 2.8, C['tijolo'], TIJOLO, 2, 2); m.painel((-1.4, [0, 3.3, -3.3][f], z + 1.5), Y, Z, 3.1, 2.8, C['tijolo2'], TIJOLO, 2, 2)
+            for i in range(0 if LONGE else 5): cil(m, (-2.4, -4 + i * 2, z), (-2.4, -4 + i * 2, z + 3), .05, C['madeira'], seg=5, tampa=False)
+    m.painel((-.6, -3.3, 11.4), Y, Z, 3.8, 8.6, C['laranja'], ONDA, 2, 4)
+    for y in (-5, -1.7, 1.7, 5): vergalhao(m, -1, y, 19, 1.3)
+    # grua
+    if not LONGE:
+        for a in (-.5, .5):
+            for b in (-.5, .5): m.cubo((-6 + a, 2 + b, 14), (.1, .1, 28), C['amarelo'])
+        for i in range(14):
+            for s in (-1, 1): m.caminho([(-5.5, 2 - .5 * s, 1 + i * 1.9), (-5.5, 2 + .5 * s, 2.9 + i * 1.9)], [.04, .04], C['amarelo'], {}, 4)
+        m.cubo((-6, -3, 28.2), (.7, 17, .7), C['amarelo']); m.cubo((-6, 6.6, 27.2), (1, 1.6, 1.4), C['concreto']); cil(m, (-6, -8, 27.8), (-6, -8, 21), .03, C['escuro'], seg=4)
     return m
+
+
+def lote_mercado():
+    """Mercado antigo de arcos altos e vitrais."""
+    m = Malha(); random.seed(7); n = 5 if LONGE else 12
+    corpo(m, 0, 10.8, 0, 9.2, C['reboco'], LISO, 0, 7)
+    vit = ['vermelho', 'amarelo', 'verde', 'azul', 'laranja', 'turquesa']
+    for q, y in enumerate((-3.6, 0, 3.6)):
+        w = 1.25
+        m.cubo((.02, y, 1.6), (.1, w * 2, 3.2), C['escuro']); porta_aco(m, .02, y, w * 2 - .1, C[('verde', 'vinho', 'verde')[q]], 1 if q == 1 else 4, 2.6, 0 if q != 1 else .9)
+        for i in range(6):
+            for j in range(4):
+                a, b = y - w + w * 2 * i / 6, y - w + w * 2 * (i + 1) / 6; z0 = 3.6 + j * .75; topo = lambda t: 6.6 + math.sqrt(max(0, w * w - (t - y) ** 2)) - .02
+                z1a, z1b = (z0 + .7, z0 + .7) if j < 3 else (topo(a), topo(b))
+                m.chapa([(.04, a + .03, z0), (.04, b - .03, z0), (.04, b - .03, z1b), (.04, a + .03, z1a)], C[vit[(i * 2 + j * 3 + q) % 6]], LUZ if (i + j) % 3 else VIDRO, X)
+        arco = [(.12, y + math.cos(math.pi * i / n) * (w + .1), 6.6 + math.sin(math.pi * i / n) * (w + .1)) for i in range(n + 1)]
+        m.caminho([(.12, y + w + .1, 3.4)] + arco + [(.12, y - w - .1, 3.4)], [.13] * (n + 3), C['creme'], {}, 4 if LONGE else 6)
+    for y in (-5.3, -1.8, 1.8, 5.3): m.cubo((.12, y, 4.6), (.35, .5, 9.2), C['creme']); m.cubo((.16, y, .5), (.5, .7, 1.0), C['concreto'])
+    for s in (-1, 1):
+        for i in range(3):
+            x = -1.4 - i * 2.1; m.cubo((x, s * 5.43, 5.9), (1.3, .06, 4.2), C['creme']); m.cubo((x, s * 5.45, 5.9), (1.0, .06, 3.9), C['vidro'], mat=VIDRO); m.cubo((x, s * 5.47, 5.9), (.08, .06, 3.9), C['creme'])
+        m.cubo((-3.5, s * 5.45, .6), (7, .1, 1.2), C['concreto']); m.cubo((-3.5, s * 5.45, 9.0), (7, .3, .4), C['creme'])
+    m.cubo((.2, 0, 9.3), (.8, 11, .4), C['creme']); m.cubo((.1, 0, 3.35), (.3, 10.8, .22), C['creme'])
+    m.chapa([(.1, -3, 9.5), (.1, 3, 9.5), (.1, 0, 11.4)], C['reboco'], olha=X); m.cubo((.0, 0, 9.9), (.3, 6.2, .3), C['creme'])
+    if not LONGE: texto(m, 'MERCADO', (.16, 0, 10.15), .62, C['vinho'], 3.6)
+    m.painel((-3.5, 0, 9.5), X, Y, 7, 10.8, C['telha'], ONDA, 2, 2)
+    for i in range(0 if LONGE else 4):
+        y = -4.6 + i * 1.0; m.cubo((.85, y, .32), (.7, .8, .5), C['madeira'])
+        for j in range(8): m.bola((.65 + (j % 3) * .17, y - .24 + (j // 3) * .22, .63), (.12, .12, .12), [C['laranja'], C['vermelho'], C['folha2'], C['amarelo']][i], {}, 6, 4)
+    return m
+
+
+def torre(k, mat, faixa, coroa):
+    """Prédio do segundo plano: 10 m de base e 30 de altura, esticado no jogo."""
+    def fn():
+        m = Malha(); A = 30
+        m.painel((0, 0, A / 2), Y, Z, 9, A, C[k], mat, 2, 4)
+        for s in (-1, 1): m.painel((-4.5, s * 4.5, A / 2), (-s, 0, 0), Z, 9, A, C[k], mat, 2, 4)
+        m.cubo((-4.5, 0, A + .15), (9.3, 9.3, .4), C[faixa], topo=C['cimento'])
+        for y in (-4.5, 4.5): m.cubo((.05, y, A / 2), (.3, .5, A), C[faixa])
+        if coroa: m.cubo((-4.5, 0, A + 1.4), (4, 5, 2.4), C[faixa]); cil(m, (-4.5, 1, A + 2), (-4.5, 1, A + 7), (.1, .04), C['vermelho'], seg=5)
+        else: m.cubo((-3, -1.5, A + 1), (3, 3, 1.6), C['concreto'])
+        return m
+    return fn
 
 
 # ---------- Rua ----------
@@ -432,34 +515,128 @@ def fios(vao):
     return m
 
 
-def bandeirinhas():
-    """De um lado ao outro da rua."""
-    m = Malha(); L = 8.6; n = 30
-    f = lambda t: (t * L, 0, 6.6 + 1.5 * t * t)
-    m.caminho([f(-1 + 2 * i / 14) for i in range(15)], [.014] * 15, C['branco'], {}, 4)
-    ks = [C[k] for k in ('vermelho', 'amarelo', 'azul', 'rosa', 'verde', 'branco', 'laranja')]
-    for i in range(n):
-        x, _, z = f(-1 + 2 * (i + .5) / n); k = ks[i % 7]; w = .19
-        p = [(x - w, 0, z), (x - w, .03, z - .56), (x, .02, z - .38), (x + w, .03, z - .56), (x + w, 0, z)]
-        for t in ((0, 1, 2), (0, 2, 4), (4, 2, 3)):
-            m.chapa([p[j] for j in t], k); m.chapa([p[j] for j in t[::-1]], k)
+def viaduto():
+    """Viaduto de concreto cruzando por cima, com lateral grafitada."""
+    m = Malha(); P_ = 7.6
+    m.cubo((0, 0, 7.75), (46, P_, .9), C['concreto'], topo=C['asfalto']); m.cubo((0, 0, 7.05), (46, P_ * .5, .7), C['cimento'])
+    for y in (-P_ / 2, P_ / 2): m.cubo((0, y, 8.55), (46, .25, .8), C['reboco'])
+    for s in (-1, 1):
+        m.tubo([((s * 6.1, 0, z), X, Y, a, b, C['concreto'], {}) for z, a, b in ((0, .55, 1.0), (5.6, .5, .95), (6.8, 1.1, 2.4))], 12)
+        for k, z in (('amarelo', .5), ('escuro', .9), ('amarelo', 1.3)): m.tubo([((s * 6.1, 0, zz), X, Y, .58, 1.03, C[k], {}) for zz in (z, z + .38)], 12, contorno=1)
+    # grafite na face que se vê ao chegar
+    f = -P_ / 2 - .02
+    def p(pts, k, e=0): m.chapa([(a, f - .12 - e, b) for a, b in pts], C[k], olha=-Y)
+    r = random.Random(5); x = -8.2
+    for k, k2 in (('rosa', 'anil'), ('ciano', 'roxo'), ('ipe', 'vermelho'), ('verde', 'creme'), ('laranja', 'anil'), ('turquesa', 'vinho')):
+        w = 2.5; z0, z1 = 7.42, 8.86
+        borda = [(x + r.uniform(-.1, .1), z0), (x + w * .5, z0 - .05), (x + w, z0 + r.uniform(0, .2)), (x + w + .2, z1 - .3), (x + w * .6, z1), (x + .1, z1 - r.uniform(0, .3))]
+        p(borda, k2); c = (x + w * .52, 8.14); p([(c[0] + (a - c[0]) * .84, c[1] + (b - c[1]) * .8) for a, b in borda], k, .01)
+        for i in range(3): a = x + .5 + i * .62; p([(a, 7.7), (a + .22, 7.7), (a + .42, 8.55), (a + .16, 8.55)], k2, .02)
+        x += w + .28
+    for x in (-3.4, 0, 3.4): m.cubo((x, 0, 6.66), (1.2, .3, .08), C['luz'], mat=LUZ)
+    for x in (-14, 14):
+        cil(m, (x, P_ / 2, 8.9), (x, P_ / 2, 12.4), .07, C['ferro'], seg=6); m.cubo((x, P_ / 2 - .7, 12.4), (.2, 1.5, .1), C['ferro']); m.cubo((x, P_ / 2 - 1.2, 12.33), (.18, .5, .05), C['luz'], mat=LUZ)
     return m
 
 
-def passarela():
+def trem():
+    """Trem de três carros que passa por cima do viaduto."""
     m = Malha()
-    m.cubo((0, 0, 7.5), (18.6, 2.3, .3), C['concreto'], topo=C['cimento'])
-    for y in (-1.1, 1.1):
-        for z in (7.8, 8.7): m.cubo((0, y, z), (18.6, .07, .07), C['azul'])
-        for i in range(38): m.cubo((-9.2 + i * .5, y, 8.25), (.035, .035, .9), C['azul'])
-    for x in (-5, 2.6): m.cubo((x, -1.22, 8.2), (2.6, .05, .85), C['amarelo'] if x < 0 else C['rosa'])
-    for i, x in enumerate((-7.5, -2, 6.5)): planta(m, x, .6, 7.65, 1.2, C[['laranja', 'turquesa', 'vermelho'][i]], 60 + i)
-    roupa(m, .3, -.9, .9, 9.2, 13)
+    for i in range(3):
+        x = (i - 1) * 9.4
+        m.cubo((x, 0, 1.55), (9.0, 2.7, 2.5), C['gelo'], topo=C['cimento']); m.cubo((x, 0, .3), (8.4, 2.2, .5), C['escuro'])
+        for s in (-1, 1):
+            m.cubo((x, s * 1.36, .75), (9.02, .04, .5), C['vermelho'])
+            m.cubo((x, s * 1.37, 1.95), (8.2, .05, .95), C['vidro'], mat=VIDRO)
+            for q in (-2.6, 0, 2.6): m.cubo((x + q, s * 1.39, 1.6), (1.1, .05, 2.1), C['branco']); m.cubo((x + q, s * 1.41, 1.95), (.8, .05, .9), C['luz'], mat=LUZ)
+        if i: m.cubo((x - 4.7, 0, 1.4), (.5, 2.0, 2.0), C['escuro'])
+    for s in (-1, 1): m.cubo((s * 13.95, 0, 1.9), (.1, 2.2, 1.1), C['vidro'], mat=VIDRO); m.cubo((s * 13.96, 0, .8), (.1, 1.8, .2), C['luz'], mat=LUZ)
+    return m
+
+
+def ipe():
+    """Ipê-amarelo no canteiro da calçada."""
+    m = Malha(); r = random.Random(8)
+    m.cubo((0, 0, .06), (1.2, 1.2, .14), C['concreto'], topo=C['barro'])
+    m.caminho([(0, 0, 0), (.05, .02, .9), (-.05, .05, 1.8), (.1, 0, 2.6)], [.13, .11, .1, .07], C['madeira2'], {}, 7)
+    for a, b, c in ((.7, .5, 3.3), (-.7, -.3, 3.4), (.1, -.8, 3.2)): m.caminho([(0, 0, 2.0), (a * .5, b * .5, 2.7), (a, b, c)], [.07, .05, .03], C['madeira2'], {}, 5)
+    for i, (x, y, z, q) in enumerate(((.1, 0, 3.9, 1.0), (.8, .55, 3.5, .7), (-.75, -.35, 3.6, .75), (.1, -.9, 3.4, .66), (-.3, .85, 3.5, .66))):
+        def forma(p, n): return p * (1 + .2 * ruido3(n * 3 + Vector((i, 0, 0))))
+        m.bola((x, y, z), (q, q, q * .78), lambda p, k=i: misto(C['ipe2'], C['ipe'], .5 + .8 * ruido3(p * 4)), {}, 12, 8, forma=forma)
+    for i in range(14): a = r.uniform(0, 6.28); d = r.uniform(.4, 1.5); m.chapa([(math.cos(a) * d + u, math.sin(a) * d + v, .15) for u, v in ((-.05, -.04), (.05, -.05), (.06, .05), (-.04, .05))], C['ipe'], olha=Z)
+    return m
+
+
+def ruido3(p):
+    from mathutils import noise
+    return noise.noise(Vector(p))
+
+
+def ponto():
+    """Ponto de ônibus coberto, com banco e painel."""
+    m = Malha()
+    for y in (-1.6, 1.6): cil(m, (-.5, y, 0), (-.5, y, 2.6), .06, C['ferro'], seg=7)
+    m.cubo((.0, 0, 2.66), (1.7, 4.0, .12), C['grafite'], topo=C['ferro']); m.cubo((.84, 0, 2.62), (.05, 4.0, .2), C['vermelho'])
+    m.cubo((-.55, 0, 1.45), (.05, 3.1, 1.7), C['vidro'], mat=VIDRO); m.cubo((-.2, -.4, .5), (.42, 2.2, .08), C['madeira']); m.cubo((-.2, -.4, .25), (.1, 1.8, .45), C['ferro'])
+    m.cubo((.1, 1.75, 1.35), (1.1, .16, 1.9), C['ferro']); m.cubo((.1, 1.66, 1.35), (.96, .03, 1.7), C['ciano'], mat=LUZ); m.cubo((.1, 1.64, 1.2), (.6, .03, .7), C['roxo']); m.cubo((.1, 1.63, 1.7), (.6, .03, .16), C['branco'])
+    cil(m, (.75, -2.3, 0), (.75, -2.3, 2.9), .045, C['ferro'], seg=6); m.cubo((.75, -2.3, 2.7), (.08, .55, .55), C['placa']); m.cubo((.8, -2.3, 2.72), (.02, .34, .22), C['branco'])
+    return m
+
+
+def banca():
+    """Banca de jornal aberta."""
+    m = Malha(); r = random.Random(4)
+    m.cubo((-.35, 0, 1.25), (1.5, 3.4, 2.5), C['folha'], mat=ONDA, topo=C['cimento']); m.cubo((.42, 0, 1.35), (.06, 2.9, 1.9), C['luz'], mat=LUZ); m.cubo((.4, 0, 2.62), (1.9, 3.6, .12), C['branco']); m.cubo((1.33, 0, 2.55), (.06, 3.6, .3), C['folha'])
+    texto(m, 'BANCA', (1.36, 0, 2.55), .2, C['branco'], 1.6, prof=.01)
+    ks = [C[k] for k in ('vermelho', 'amarelo', 'azul', 'rosa', 'turquesa', 'branco', 'laranja', 'roxo')]
+    for i in range(9):
+        for j in range(4): m.cubo((.48 + j * .03, -1.28 + i * .32, 2.0 - j * .4), (.03, .26, .34), r.choice(ks)); m.cubo((.5 + j * .03, -1.28 + i * .32, 2.08 - j * .4), (.02, .18, .06), r.choice(ks))
+    m.cubo((.75, 0, .42), (.6, 3.0, .1), C['madeira'])
+    for i in range(6): m.cubo((.78, -1.2 + i * .48, .52), (.42, .36, .1), r.choice(ks))
+    return m
+
+
+def barraca():
+    """Barraca de pastel da feira."""
+    m = Malha()
+    for x in (-.7, .7):
+        for y in (-1.3, 1.3): cil(m, (x, y, 0), (x, y, 2.3), .035, C['gelo'], seg=6)
+    m.cubo((.2, 0, .55), (1.0, 2.6, 1.05), C['amarelo']); m.cubo((.72, 0, .62), (.03, 2.5, .6), C['vermelho']); texto(m, 'PASTEL', (.74, 0, .62), .36, C['branco'], 2.1, prof=.01); m.cubo((.25, 0, 1.1), (1.2, 2.7, .06), C['gelo'])
+    n = 8
+    for i in range(n):
+        a, b = -1.5 + 3 * i / n, -1.5 + 3 * (i + 1) / n; k = C['vermelho'] if i % 2 else C['branco']
+        for s in (-1, 1): m.chapa([(0, a, 2.85), (0, b, 2.85), (s * 1.05, b, 2.3), (s * 1.05, a, 2.3)], k, olha=Z); m.chapa([(s * 1.05, a, 2.3), (s * 1.05, b, 2.3), (s * 1.05, b, 2.06), (s * 1.05, a, 2.06)], k, olha=(s, 0, 0)); m.chapa([(0, a, 2.83), (0, b, 2.83), (s * 1.05, b, 2.28), (s * 1.05, a, 2.28)], misto(k, C['escuro'], .4), olha=-Z)
+    for i in range(6): m.caixa((.3, -1.0 + i * .3, 1.17), (.3, .2, .09), C['caramelo'], {}, giro_caixa(i * .3))
+    for i, k in enumerate(('vermelho', 'amarelo')): cil(m, (.5, .85 + i * .16, 1.12), (.5, .85 + i * .16, 1.38), (.05, .03), C[k], seg=8)
+    return m
+
+
+def giro_caixa(a): return (Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)), Z)
+
+
+def semaforo():
+    m = Malha()
+    cil(m, (0, 0, 0), (0, 0, 5.4), (.1, .07), C['grafite'], seg=8); cil(m, (0, 0, 5.2), (3.0, 0, 5.5), .06, C['grafite'], seg=7)
+    for x, z in ((2.7, 5.0), (0, 3.0)):
+        m.cubo((x, 0, z), (.42, .3, 1.15), C['escuro'])
+        for k, q in ((C['desviar'], .36), (misto(C['amarelo'], C['escuro'], .6), 0), (misto(C['verde'], C['escuro'], .6), -.36)): m.tubo([((x, y, z + q), X, Z, .13, .13, k, {}) for y in (-.15, -.2)], 10, contorno=LUZ if q > .3 else LISO)
+    m.cubo((.0, -.02, 2.25), (.06, .06, .1), C['ferro']); m.cubo((.45, 0, 4.1), (.9, .04, .3), C['placa']); m.cubo((.45, -.025, 4.1), (.7, .01, .07), C['branco'])
+    return m
+
+
+def museu():
+    """Bloco suspenso por dois pórticos vermelhos, visto no fim da travessa."""
+    m = Malha()
+    for x in (-1.4, -9.4):
+        m.cubo((x, 0, 13.2), (1.5, 27, 1.7), C['vermelho'])
+        for y in (-12.8, 12.8): m.cubo((x, y, 6.5), (1.4, 1.4, 13), C['vermelho'])
+    m.painel((-.5, 0, 8.6), Y, Z, 23, 5.4, C['vidro'], FACHADA, 4, 2); m.cubo((-5.4, 0, 5.7), (9.6, 23.4, .5), C['concreto']); m.cubo((-5.4, 0, 11.5), (9.6, 23.4, .5), C['concreto'], topo=C['cimento'])
+    for s in (-1, 1): m.painel((-5.4, s * 11.6, 8.6), (-s, 0, 0), Z, 9.6, 5.4, C['concreto'], LISO, 2, 2)
     return m
 
 
 def trecho():
-    """Um lote de rua: asfalto gasto, guia pintada e calçada de caco de cerâmica."""
+    """Um lote de rua: asfalto gasto, guia pintada e calçada de pedra preta e branca."""
     m = Malha(); M, L = 3.45, 2.3; r = random.Random(3)
     m.painel((0, 0, 0), X, Y, M * 2 + .3, LOTE, C['asfalto'], LISO, 6, 6)
     for x in (-.5, .5):
@@ -472,9 +649,8 @@ def trecho():
         larg = 8.9 - (M + .44)
         x = l * (M + .44 + larg / 2)
         m.painel((x, 0, .19), X, Y, larg, LOTE, C['calcada'], LISO, 4, 6)
-        m.painel((x + l * .55, -2.3, .197), X, Y, larg - 1.2, 5.6, C['vermelho'], CACO, 2, 3)
-        m.painel((x + l * .55, 3.4, .197), X, Y, larg - 1.2, 3.4, C['cimento'], LISO, 2, 2)
-        for y in (-5.1, .5, 1.7): m.painel((x, y, .201), X, Y, larg, .05, C['cimento'])
+        m.painel((x + l * .55, 0, .197), X, Y, larg - 1.2, LOTE, C['calcada'], PEDRA, 2, 3)
+        for y in (-5.45,): m.painel((x, y, .201), X, Y, larg, .05, C['cimento'])
     return m
 
 
@@ -487,35 +663,33 @@ def cruzamento():
     return m
 
 
-def morro():
-    """Fundo: morro coberto de casinhas. Uma peça grande, vista só de longe."""
+def horizonte():
+    """O fundo: muito prédio, torres de antena e a ponte estaiada. Visto só de longe."""
     m = Malha(); r = random.Random(12)
-    alto = lambda x, y: 30 * math.exp(-((x + 20) / 34) ** 2 - (y / 22) ** 2) + 24 * math.exp(-((x - 34) / 26) ** 2 - ((y - 4) / 20) ** 2)
-    n = 18; g = []
-    for j in range(8):
-        g.append([m.ponto((-90 + 180 * i / n, -22 + 44 * j / 7, alto(-90 + 180 * i / n, -22 + 44 * j / 7) - .5), C['folha'], {}, LISO) for i in range(n + 1)])
-    for j in range(7):
-        for i in range(n): m.f.append((g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]))
-    ks = [C[k] for k in ('tijolo', 'tijolo2', 'tijolo', 'reboco', 'rosa', 'amarelo', 'turquesa', 'azul', 'creme')]
-    for i in range(420):
-        x, y = r.uniform(-62, 72), r.uniform(-20, 4); h = alto(x, y)
-        if h < 2.5: continue
-        w, d, a = r.uniform(2.6, 4.6), r.uniform(2.6, 4), r.uniform(2.4, 5.5)
-        m.cubo((x, y, h + a / 2 - .8), (w, d, a), r.choice(ks), giro=r.uniform(-.2, .2), topo=C['cimento'])
-        fr = -d / 2 - .03
-        for q in range(2): m.cubo((x + (q - .5) * w * .45, y + fr, h + a * .5), (w * .2, .05, .8), C['luz'] if r.random() < .4 else C['anil'], mat=LUZ if r.random() < .4 else LISO)
-        if r.random() < .5: m.cubo((x, y, h + a - .3), (.9, .9, .9), C['agua'])
-    return m
-
-
-def pipa():
-    m = Malha()
-    for k, p in (('vermelho', [(0, 0, 1.2), (-.95, 0, .2), (0, 0, 0)]), ('amarelo', [(0, 0, 1.2), (0, 0, 0), (.95, 0, .2)]), ('amarelo', [(-.95, 0, .2), (0, 0, -1.3), (0, 0, 0)]), ('vermelho', [(0, 0, 0), (0, 0, -1.3), (.95, 0, .2)])):
-        m.chapa(p, C[k]); m.chapa(p[::-1], C[k])
-    pts = [(.3 * math.sin(i * .9), 0, -1.3 - i * .45) for i in range(9)]
-    m.caminho(pts, [.02] * 9, C['branco'], {}, 4)
-    for x, _, z in pts[1:]:
-        for t in ([(x - .3, 0, z + .13), (x - .3, 0, z - .13), (x, 0, z)], [(x + .3, 0, z - .13), (x + .3, 0, z + .13), (x, 0, z)]): m.chapa(t, C['rosa']); m.chapa(t[::-1], C['rosa'])
+    ks = ['bege', 'gelo2', 'reboco', 'cinza', 'salmao', 'creme', 'concreto', 'gelo2', 'bege', 'vinho']
+    for i in range(150):
+        x = r.uniform(-120, 120); y = r.uniform(0, 34)
+        if abs(x) < 9: x += 14 * (1 if x > 0 else -1)
+        alto = r.uniform(14, 30) + 30 * math.exp(-((x - 22) / 34) ** 2) * r.uniform(.3, 1) + 22 * math.exp(-((x + 40) / 30) ** 2) * r.uniform(.3, 1)
+        w, d = r.uniform(5, 10), r.uniform(5, 9); k = C[r.choice(ks)]
+        m.cubo((x, y, alto / 2 - 3), (w, d, alto), k, mat=FACHADA, topo=C['cimento'])
+        if r.random() < .5: m.cubo((x, y, alto - 2.2), (w * .5, d * .5, 1.8), C['cimento'])
+        if r.random() < .16: m.cubo((x, y, alto - 2.6), (w * .8, d * .8, .3), C['grafite'])
+    # torres de antena das avenidas altas
+    for x, y, h, e in ((24, 14, 78, 1.0), (35, 20, 66, .8), (13, 24, 60, .75), (-34, 18, 62, .8)):
+        for i in range(9):
+            t0, t1 = i / 9, (i + 1) / 9; w0, w1 = 2.6 * e * (1 - t0) + .25, 2.6 * e * (1 - t1) + .25; z0, z1 = h * (.45 + .55 * t0), h * (.45 + .55 * t1); k = C['vermelho'] if i % 2 else C['branco']
+            for a in (-1, 1):
+                for b in (-1, 1): m.caminho([(x + a * w0, y + b * w0, z0), (x + a * w1, y + b * w1, z1)], [.22 * e, .2 * e], k, {}, 4, tampa=False)
+                m.caminho([(x + a * w0, y - w0, z0), (x - a * w1, y - w1, z1)], [.14, .14], k, {}, 4, tampa=False)
+        m.bola((x, y, h + .5), (.8, .8, .8), C['desviar'], {}, 8, 6, contorno=LUZ)
+        m.cubo((x, y, h * .22), (11 * e, 9, h * .46), C['gelo2'], mat=FACHADA, topo=C['cimento'])
+    # ponte estaiada
+    bx, by = -72, -4
+    for s in (-1, 1): m.caminho([(bx - s * 9, by, 0), (bx, by, 26), (bx + s * 6, by, 44)], [1.5, 1.3, 1.0], C['concreto'], {}, 6)
+    m.cubo((bx, by - 2, 12), (70, 4, 1.2), C['concreto'], topo=C['asfalto'])
+    for i in range(12):
+        for s in (-1, 1): m.caminho([(bx + s * 5.4, by, 42 - i * 1.5), (bx + s * (32 - i * 2.2), by - 2, 12.6)], [.13, .13], C['ipe'], {}, 3, tampa=False)
     return m
 
 
@@ -609,10 +783,11 @@ def obs_rampa():
     return m
 
 
-PECAS = {'lote_bar': lote_bar, 'lote_mercado': lote_mercado, 'lote_mural': lote_mural, 'lote_vila': lote_vila, 'lote_barbearia': lote_barbearia, 'lote_obra': lote_obra,
-         'mesa': mesa, 'caramelo': caramelo, 'caixotes': caixotes, 'pneus': pneus, 'poste': poste, 'fios': lambda: fios(LOTE), 'bandeirinhas': bandeirinhas, 'passarela': passarela, 'trecho': trecho, 'cruzamento': cruzamento, 'morro': morro, 'pipa': pipa,
+LOTES = {'lote_padaria': lote_padaria, 'lote_galeria': lote_galeria, 'lote_empena': lote_empena, 'lote_vidro': lote_vidro, 'lote_sobrado': lote_sobrado, 'lote_obra': lote_obra, 'lote_mercado': lote_mercado}
+PECAS = {**LOTES, 'torre_1': torre('bege', FACHADA, 'creme', True), 'torre_2': torre('gelo2', FACHADA, 'cinza', False), 'torre_3': torre('azul', ESPELHO, 'gelo', True), 'torre_4': torre('salmao', PASTILHA, 'vinho', False),
+         'mesa': mesa, 'caramelo': caramelo, 'caixotes': caixotes, 'ipe': ipe, 'ponto': ponto, 'banca': banca, 'barraca': barraca, 'semaforo_sp': semaforo, 'poste': poste, 'fios': lambda: fios(LOTE), 'viaduto': viaduto, 'trem': trem, 'museu': museu, 'trecho': trecho, 'cruzamento': cruzamento, 'horizonte': horizonte,
          'obs_baixo': obs_baixo, 'obs_alto': obs_alto, 'obs_bloco': obs_bloco, 'obs_plataforma': obs_plataforma, 'obs_roda': obs_roda, 'obs_frente': obs_frente, 'obs_rampa': obs_rampa}
-SEM_SOMBRA = {'fios', 'bandeirinhas', 'pipa', 'cruzamento', 'trecho', 'morro'}
+SEM_SOMBRA = {'fios', 'cruzamento', 'trecho', 'horizonte', 'torre_1', 'torre_2', 'torre_3', 'torre_4'}
 
 
 def montar_tudo(fonte):
@@ -622,13 +797,13 @@ def montar_tudo(fonte):
     mat, saida, tris = material_cor(), {}, 0
     for nome, fn in PECAS.items():
         m = fn()
-        if nome not in SEM_SOMBRA: m.sombrear(forca=.62, raios=26, alcance=1.6 if nome.startswith('lote') else .5, tinta=(.36, .3, .46))
+        if nome not in SEM_SOMBRA: m.sombrear(forca=.62, raios=26, alcance=1.6 if nome.startswith('lote') else .5, tinta=(.42, .38, .5))
         o = m.objeto(nome, liso=True, quina=.6); o.data.materials.append(mat); saida[nome] = o
         t = sum(len(f) - 2 for f in m.f); tris += t
         print(f'{nome}: {t}', end='  ')
         if nome.startswith('lote'):
             LONGE = True
-            m = fn(); m.sombrear(forca=.62, raios=26, alcance=1.6, tinta=(.36, .3, .46))
+            m = fn(); m.sombrear(forca=.62, raios=26, alcance=1.6, tinta=(.42, .38, .5))
             m.objeto(nome + '_longe', liso=True, quina=.6).data.materials.append(mat)
             print(f'(longe {sum(len(f) - 2 for f in m.f)})', end='  ')
             LONGE = False

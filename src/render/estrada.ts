@@ -69,6 +69,8 @@ const varal = (): [Parte[], Parte[]] => {
 /** A rua: chão, calçadas, cruzamentos e tudo que a liga aos prédios. */
 export class Estrada {
   readonly grupo = new THREE.Group();
+  /** Chão sem fim por baixo de tudo: só aparece no mapa em que se está. */
+  readonly chao: THREE.Mesh;
   private readonly trechos: Copias;
   private readonly cruzamentos: Copias;
   private readonly mobilia: [Copias, Copias][];
@@ -78,12 +80,12 @@ export class Estrada {
   private readonly passarelas: [Copias, Copias];
   private readonly varais: [Copias, Copias];
 
-  constructor() {
+  constructor(private readonly frente = FRENTE) {
     const fosco = new THREE.MeshLambertMaterial({ vertexColors: true }), aceso = new THREE.MeshBasicMaterial({ vertexColors: true });
     const unir = (c: Copias) => { c.malha.receiveShadow = true; this.grupo.add(c.malha); return c; };
     const par = (f: () => [Parte[], Parte[]], n: number): [Copias, Copias] => { const [a, b] = f(); const p: [Copias, Copias] = [unir(new Copias(juntar(a), fosco, n)), unir(new Copias(juntar(b), aceso, n))]; p[0].malha.castShadow = true; return p; };
-    const chao = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.35, -120), new THREE.MeshLambertMaterial({ color: C.chao }));
-    this.grupo.add(chao);
+    this.chao = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.35, -120), new THREE.MeshLambertMaterial({ color: C.chao }));
+    this.grupo.add(this.chao);
     this.trechos = unir(new Copias(trecho(), fosco, 24));
     this.cruzamentos = unir(new Copias(cruzamento(), fosco, 6));
     this.mobilia = MOBILIA.map((f) => par(f, 26));
@@ -94,12 +96,13 @@ export class Estrada {
     this.varais = par(varal, 6);
   }
 
-  atualizar(distancia: number): void {
+  atualizar(distancia: number, meu: (lote: number) => boolean): void {
     const todas = [this.trechos, this.cruzamentos, ...this.mobilia.flat(), ...this.postes, ...this.semaforos, ...this.letreiros.flat(), ...this.passarelas, ...this.varais];
     todas.forEach((c) => c.comecar());
     const por = (par: [Copias, Copias], x: number, y: number, z: number, ry = 0) => par.forEach((c) => c.por(x, y, z, 1, 1, 1, 0, ry, 0));
-    const primeiro = Math.floor((distancia - ATRAS) / LOTE), ultimo = Math.floor((distancia + FRENTE) / LOTE);
+    const primeiro = Math.floor((distancia - ATRAS) / LOTE), ultimo = Math.floor((distancia + this.frente) / LOTE);
     for (let i = primeiro; i <= ultimo; i++) {
+      if (!meu(i)) continue;
       const z = distancia - (i + 0.5) * LOTE;
       const q = ((i % LOTES_POR_QUADRA) + LOTES_POR_QUADRA) % LOTES_POR_QUADRA;
       if (q === 0) {

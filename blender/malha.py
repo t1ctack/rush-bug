@@ -26,8 +26,11 @@ class Malha:
 
     def __init__(self):
         self.v, self.f, self.c, self.w, self.contorno = [], [], [], [], []
+        # De que cada ponto é feito (tecido, pele, olho…) e, no rosto, a altura para onde ele vai ao piscar ou falar.
+        self.feito, self.alvo, self.feitos = 0.0, None, []
 
     def ponto(self, p, c, w, contorno=1.0):
+        self.feitos.append((self.feito, self.alvo(p) if self.alvo else 0.0))
         self.v.append(Vector(p)); self.c.append(c); self.w.append(w); self.contorno.append(contorno)
         return len(self.v) - 1
 
@@ -184,6 +187,64 @@ class Malha:
                 f.append(ids[q])
             self.f.append(tuple(f if direcao < 0 else f[::-1]))
 
+    def veste(self, fn, u, v, k, w, esp=0.0, fecha=False, contorno=1.0, borda=.004, centro=None):
+        """Pedaço de roupa sobre uma superfície fn(u, v): a peça inteira, um bolso, uma barra.
+
+        esp levanta o pedaço e arredonda a beirada, para ele parecer costurado por cima.
+        """
+        (u0, u1, nu), (v0, v1, nv) = u, v
+        def lim(x, t): return x(t) if callable(x) else x
+        def base(i, j):
+            t = v0 + (v1 - v0) * j / nv
+            a, b = lim(u0, t), lim(u1, t)
+            return a + (b - a) * i / nu, t
+        # Para fora é para longe do meio do corpo que a superfície envolve.
+        def meio(v): return Vector(centro) if centro else sum((Vector(fn(2 * math.pi * q / 8, v)) for q in range(8)), Vector()) / 8
+        def crua(x, y, e=1e-3): return (Vector(fn(x + e, y)) - Vector(fn(x - e, y))).cross(Vector(fn(x, y + e)) - Vector(fn(x, y - e)))
+        amostra = 0
+        for q in (.2, .5, .8):
+            x, y = base(nu * q, nv * q); amostra += crua(x, y).normalized().dot((Vector(fn(x, y)) - meio(y)).normalized())
+        sinal = 1 if amostra >= 0 else -1
+        inicio = len(self.f)
+        def ponto(i, j, alto):
+            x, y = base(i, j)
+            p = Vector(fn(x, y))
+            n = crua(x, y) * sinal
+            n = n.normalized() if n.length > 1e-12 else Vector((0, 0, 1))
+            return p, n, alto
+        grade = []
+        for j in range(nv + 1):
+            linha = []
+            for i in range(nu if fecha else nu + 1):
+                p, n, _ = ponto(i, j, 0)
+                bx = not fecha and i in (0, nu); by = j in (0, nv)
+                q = p + n * (esp - (borda * .55 if (bx or by) and esp else 0))
+                x, y = base(i, j)
+                cc = k(x, y, q) if callable(k) else k
+                linha.append(self.ponto(q, cc, w(q) if callable(w) else w, contorno))
+            grade.append(linha)
+        ni = nu if fecha else nu
+        for a, b in zip(grade, grade[1:]):
+            for i in range(ni):
+                j = (i + 1) % len(a)
+                self.f.append((a[i], a[j], b[j], b[i]))
+        if esp:
+            voltas = [grade[0], [l[-1] for l in grade], grade[-1][::-1], [l[0] for l in grade][::-1]] if not fecha else [grade[0] + grade[0][:1], (grade[-1] + grade[-1][:1])[::-1]]
+            for volta in voltas:
+                baixo = []
+                for g in volta:
+                    # desce até dentro da peça de baixo
+                    j = next(jj for jj, l in enumerate(grade) if g in l); i = grade[j].index(g)
+                    p, n, _ = ponto(i, j, 0)
+                    baixo.append(self.ponto(p - n * .004, tuple(x * .55 for x in self.c[g]), self.w[g], 0))
+                for i in range(len(volta) - 1): self.f.append((baixo[i], baixo[i + 1], volta[i + 1], volta[i]))
+        # Todas as faces viradas para o lado certo, seja qual for o sentido em que a peça foi traçada.
+        a = self.f[inicio + (nv // 2) * ni + ni // 2]
+        p, n, _ = ponto(ni // 2, nv // 2, 0)
+        q = [self.v[i] for i in a]
+        if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) < 0: self.f[inicio:] = [f[::-1] for f in self.f[inicio:]]
+        return grade
+
     def esticar(self, de, centro, escala, pesos=None):
         """Aumenta uma parte já pronta a partir de um ponto: cabeça e tênis maiores que o real."""
         c = Vector(centro)
@@ -191,11 +252,13 @@ class Malha:
             if pesos and not pesos(self.w[i]): continue
             d = self.v[i] - c
             self.v[i] = c + Vector((d.x * escala[0], d.y * escala[1], d.z * escala[2]))
+            f, a = self.feitos[i]
+            if f >= 10: self.feitos[i] = (f, c.z + (a - c.z) * escala[2])
 
     def arvore(self):
         return BVHTree.FromPolygons(self.v, self.f)
 
-    def sombrear(self, forca=.46, raios=28, alcance=.35, tinta=(.42, .3, .45)):
+    def sombrear(self, forca=.46, raios=28, alcance=.35, tinta=(.5, .45, .54)):
         """Pinta a sombra dos cantos nos vértices: dá volume sem textura."""
         me = bpy.data.meshes.new('t'); me.from_pydata([v[:] for v in self.v], [], self.f); me.update()
         t = BVHTree.FromPolygons(self.v, self.f)
@@ -225,6 +288,9 @@ class Malha:
         at = me.color_attributes.new('Cor', 'FLOAT_COLOR', 'POINT')
         for i, c in enumerate(self.c): at.data[i].color = (*c, self.contorno[i])
         me.color_attributes.active_color = at
+        if any(f for f, _ in self.feitos):
+            fe = me.attributes.new('_FEITO', 'FLOAT2', 'POINT')
+            for i, x in enumerate(self.feitos): fe.data[i].vector = x
         if liso:
             me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
         if quina: me.set_sharp_from_angle(angle=quina)
@@ -256,3 +322,34 @@ def material_cor(nome='Pintura', rugosidade=.75):
 
 def ruido(p, s=1.0):
     return noise.noise(Vector(p) * s)
+
+
+def casca(aneis, quadrado=1.0, dobra=None):
+    """Superfície fechada em volta do corpo, a partir de anéis (z, cx, cy, rx, ry), com curvas suaves entre eles."""
+    aneis = sorted(aneis)
+    zs = [a[0] for a in aneis]
+
+    def em(z):
+        z = max(zs[0], min(zs[-1], z))
+        i = next((j for j in range(len(zs) - 1) if z <= zs[j + 1]), len(zs) - 2)
+        t = (z - zs[i]) / (zs[i + 1] - zs[i])
+        p = [aneis[max(0, i - 1)], aneis[i], aneis[i + 1], aneis[min(len(aneis) - 1, i + 2)]]
+        r = []
+        for k in range(1, 5):
+            h = zs[i + 1] - zs[i]
+            m0 = (p[2][k] - p[0][k]) / max(1e-6, p[2][0] - p[0][0]) * h; m1 = (p[3][k] - p[1][k]) / max(1e-6, p[3][0] - p[1][0]) * h
+            r.append((2 * t ** 3 - 3 * t * t + 1) * p[1][k] + (t ** 3 - 2 * t * t + t) * m0 + (-2 * t ** 3 + 3 * t * t) * p[2][k] + (t ** 3 - t * t) * m1)
+        return r
+
+    def fn(a, z):
+        cx, cy, rx, ry = em(z)
+        x, y = math.cos(a), math.sin(a)
+        if quadrado != 1: x, y = math.copysign(abs(x) ** quadrado, x), math.copysign(abs(y) ** quadrado, y)
+        d = dobra(a, z) if dobra else 0
+        return Vector((cx + x * (rx + d), cy + y * (ry + d), z))
+    return fn
+
+
+def vinco(x, p=3):
+    """Dobra de tecido: crista fina, vale largo. De 0 a 1."""
+    return (1 - abs(math.sin(x))) ** p
