@@ -7,3 +7,9 @@ export const CORACOES = {
   iniciais: 10,
   pacotes: [{ quantos: 1, preco: 300 }, { quantos: 5, preco: 1350 }] as const,
 };
+
+/** Cada voo gasta uma. Metade a mais que o coração. */
+export const MOTOS = {
+  iniciais: 3,
+  pacotes: [{ quantos: 1, preco: 450 }, { quantos: 5, preco: 2000 }] as const,
+};

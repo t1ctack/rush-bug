@@ -32,7 +32,10 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 .saldo { display: inline-flex; gap: 8px; align-items: center; height: 40px; padding: 0 12px; border-radius: 4px; background: var(--tinta); font-size: 20px; }
 .saldo b { font-size: 30px; line-height: 1; padding-bottom: 3px; font-variant-numeric: tabular-nums; }
 .moeda .ic, .comprar .ic { color: #e09a12; --luz: var(--ouro); }
-.coracao .ic, .vida .desenho .ic { color: var(--vermelho); --luz: #ffc4cf; }
+.coracao .ic, .vida:not(.garagem) .desenho .ic { color: var(--vermelho); --luz: #ffc4cf; }
+#vidas { display: flex; gap: 4px; align-items: center; height: 40px; padding: 0 10px; border-radius: 4px; background: var(--tinta); font-size: 26px; color: #63f59a; } #vidas .gasta { opacity: .25; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.saldo.moto .ic, .garagem .desenho .ic { color: #cfc9f5; --luz: var(--laranja); }
+.saldo.moto .ic { color: #cfc9f5; --luz: var(--laranja); font-size: 26px; }
 #mao { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
 #mao span { padding: 6px; border-radius: 4px; background: var(--tinta); font-size: 20px; }
 #mao .gasta { opacity: .35; }
@@ -57,6 +60,7 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 #veiculo { position: absolute; left: var(--beira); bottom: var(--beira); width: 92px; height: 92px; padding: 0; border: 3px solid #ffffff55; border-radius: 6px; background: var(--tinta); overflow: hidden; pointer-events: auto; }
 #veiculo i { position: absolute; inset: 0; background: #3f3a85; transform-origin: 50% 100%; }
 #veiculo-icone { position: relative; display: grid; place-items: center; font-size: 54px; color: #ffffff70; --luz: #ffffff40; }
+#veiculo-quantas { position: absolute; left: 7px; bottom: 1px; font: 400 32px/1 "Jersey 10", system-ui; color: var(--claro); text-shadow: 0 2px 0 var(--tinta), 0 0 5px var(--tinta); }
 #veiculo kbd { position: absolute; right: 3px; top: 3px; min-width: 0; padding: 0 6px; background: #ffffff26; }
 #veiculo.pronta { border-color: var(--claro); animation: pronta 1s infinite alternate; } #veiculo.pronta i { background: var(--laranja); } #veiculo.pronta #veiculo-icone { color: #23113a; --luz: var(--claro); } #veiculo.pronta kbd { background: var(--tinta); }
 #veiculo.voando i { background: #2fae68; } #veiculo.voando #veiculo-icone { color: var(--claro); --luz: #63f59a; } #veiculo.fraca i { background: var(--vermelho); }
@@ -109,7 +113,7 @@ kbd { min-width: 30px; padding: 3px 8px; border-radius: 4px; background: var(--t
 .preso { color: #cfc9f5; } .preso .ic { font-size: 17px; --luz: var(--tinta); }
 #abrir-config { background: #1b1846cc; }
 .escolha-inicial h2 { font-size: 92px; line-height: .78; text-shadow: 0 6px 0 var(--tinta); }
-#primeiros button { min-height: 58px; padding: 6px 20px; font-size: 20px; } #primeiros .ic { font-size: 34px; color: #2a1a16; --luz: #b87a50; }
+#primeiros button { min-height: 72px; padding: 8px 18px; text-align: left; } #primeiros button > span { display: grid; line-height: 1.2; } #primeiros strong { font: 400 32px/.9 "Jersey 10", system-ui; } #primeiros small { font-size: 14px; color: #d9d4f7; } #primeiros .ic { font-size: 34px; color: #2a1a16; --luz: #b87a50; }
 
 /* Loja */
 .loja { inset: 0; padding: var(--beira) max(var(--beira), calc(50% - 460px)) 0; gap: 14px; background: #1b1846f0; }
@@ -194,3 +198,6 @@ h3 { font-size: 32px; line-height: .9; }
 #painel { position: absolute; left: 0; bottom: 0; padding: 6px 12px; background: var(--tinta); font-size: 13px; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { #oferta button { animation: none; } #anuncio.entra { animation-name: anuncio-calmo; } }
 @keyframes anuncio-calmo { 0%, 100% { opacity: 0; } 10%, 85% { opacity: 1; } }
+
+.estreito #primeiros button { padding: 8px 10px; gap: 8px; } .estreito #primeiros small { font-size: 13px; } .estreito #vidas { height: 36px; font-size: 22px; } .baixo #vidas { height: 34px; font-size: 21px; }
+.estreito .carteira { gap: 6px; } .estreito .carteira .saldo { padding: 0 9px; }

@@ -20,4 +20,9 @@ Valores provisórios. Com 230 a 380 moedas por volta depois da primeira, um comu
 
 **Rosto.** Cada parte dos olhos e da boca traz a altura para onde vai ao fechar. Piscar, falar e arregalar são quatro números, sem ossos nem arquivos a mais. Só funciona de frente, no menu e na abertura.
 
-**Pendente.** Nomes e vantagens de cada um.
+**Luis e Gabi.** Nomes e vantagens definidos pelo autor. São personagens comuns, então cada um tem uma coisa só, fácil de entender:
+
+- **Luis, pente maior:** 50% mais balas em qualquer arma. A espera depois de esvaziar é a mesma.
+- **Gabi, duas vidas a mais:** as duas primeiras batidas não derrubam. Na corrida aparecem dois corações verdes, que se apagam conforme são gastos. Não consome corações da carteira.
+
+Com o robô, em duas voltas, a diferença de moedas entre os dois fica em torno de 5%: um não torna o outro inútil.

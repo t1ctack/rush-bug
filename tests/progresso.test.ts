@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { CORACOES, MOTOS } from '../src/config/loja';
 import { precoDoResgate, RESGATE } from '../src/config/personagens';
-import { comprarArma, comprarCoracoes, escolherPrimeiro, gastarCoracoes, interpretar, jaEscolheu, resgatar, melhorarCarta, melhorarMoto, progressoInicial } from '../src/dados/progresso';
+import { comprarArma, comprarCoracoes, comprarMotos, escolherPrimeiro, gastarCoracoes, gastarMoto, interpretar, jaEscolheu, resgatar, melhorarCarta, melhorarMoto, progressoInicial } from '../src/dados/progresso';
 
 describe('progresso', () => {
   it('quem começa tem 10 corações e a pistola', () => {
@@ -60,6 +61,18 @@ describe('progresso', () => {
     expect([p.moedas, p.coracoes, p.personagens.menino]).toEqual([0, 2, true]);
     p.moedas = 1e6; p.coracoes = 1e3;
     expect(resgatar(p, 'menino')).toBe(false);
+  });
+
+  it('moto é estoque: compra soma, voo gasta uma, sem moto não voa', () => {
+    const p = progressoInicial();
+    expect(p.motos).toBe(3);
+    p.moedas = 2450;
+    expect([comprarMotos(p, 0), comprarMotos(p, 1), comprarMotos(p, 0)]).toEqual([true, true, false]);
+    expect([p.motos, p.moedas]).toEqual([9, 0]);
+    for (let i = 0; i < 9; i++) expect(gastarMoto(p)).toBe(true);
+    expect(gastarMoto(p)).toBe(false);
+    expect(p.motos).toBe(0);
+    expect(MOTOS.pacotes[0].preco).toBeGreaterThan(CORACOES.pacotes[0].preco);
   });
 
   it('quanto mais raro, mais caro', () => {

@@ -93,10 +93,6 @@ export const AJUSTES = {
     tempoDeNivel: 0.16,
     subida: 18,
     corpo: 1.3,
-    /** Segundos para carregar do zero. Cada inimigo derrubado adianta um pouco. */
-    recarga: 75,
-    porInimigo: 0.05,
-    cargaInicial: 0.5,
     /** Tempo entre um obstáculo do céu e o próximo. */
     respiro: 1.35,
   },

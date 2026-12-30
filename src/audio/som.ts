@@ -123,7 +123,6 @@ export class Som {
   decolar(): void { this.nota('sawtooth', 90, 620, 0.7, 0.32); this.chiado(0.7, 5200, 0.4); }
   cair(): void { this.nota('sawtooth', 700, 60, 0.6, 0.35); this.chiado(0.5, 2600, 0.55); }
   semBateria(): void { [440, 330, 220].forEach((f, i) => this.nota('square', f, f, 0.12, 0.25, i * 0.13)); }
-  veiculoPronto(): void { [523, 784, 1047].forEach((f, i) => this.nota('triangle', f, f, 0.12, 0.35, i * 0.07)); }
   mudarAltura(sobe: boolean): void { this.nota('triangle', sobe ? 300 : 460, sobe ? 460 : 300, 0.12, 0.25); }
   carta(): void { [392, 523, 659, 784].forEach((f, i) => this.nota('square', f, f, 0.14, 0.2, i * 0.07)); }
   comprar(): void { [659, 880].forEach((f, i) => this.nota('square', f, f, 0.1, 0.22, i * 0.08)); }

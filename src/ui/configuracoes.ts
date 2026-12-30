@@ -12,9 +12,9 @@ const AJUDA: readonly (readonly [string, string])[] = [
   ['Fique longe da gosma', 'Bater de lado faz tropeçar, e ela chega perto. Dois tropeços seguidos, ou uma batida de frente, e você cai.'],
   ['Atire e recarregue', 'Inimigos derrubados soltam moedas e mantêm o combo. Acabou o pente, a arma esfria antes de voltar.'],
   ['Cada volta tem três partes', 'Obstáculos, horda e boss. Depois do boss você escolhe uma carta. Quem derrota o boss tem mais chance de carta rara.'],
-  ['Voe com a moto', 'A bateria enche com o tempo e com os inimigos. No céu são três alturas; se bater, você volta para a rua.'],
+  ['Voe com a moto', 'Cada voo gasta uma moto, e na loja tem mais. No céu são três alturas; se bater ou a bateria acabar, você volta para a rua.'],
   ['Corações salvam a corrida', 'Um coração continua de onde você parou. Na mesma corrida, o preço dobra a cada vez.'],
-  ['Resgate personagens', 'Com moedas e corações, na loja. Quanto mais raro, mais caro.'],
+  ['Cada um tem uma vantagem', 'Luis carrega mais balas. Gabi aguenta duas batidas a mais. Resgate quem falta na loja, com moedas e corações.'],
 ];
 
 /** Tela de configurações. Só mostra e avisa: quem aplica é o main. */

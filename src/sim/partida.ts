@@ -66,7 +66,7 @@ export type Efeito =
   | { tipo: 'fase'; fase: Modo }
   | { tipo: 'aviso'; ataque: TipoAtaque }
   | { tipo: 'disparo'; ponto: Ponto }
-  | { tipo: 'decolou' | 'caiu' | 'bateria-acabou' | 'veiculo-pronto' }
+  | { tipo: 'decolou' | 'caiu' | 'bateria-acabou' }
   | { tipo: 'vazio' | 'recarregou' | 'recarregando' | 'moeda' | 'boss-fugiu' }
   | { tipo: 'acerto' | 'morte' | 'boss-morreu' | 'explosao'; ponto: Ponto };
 
@@ -76,6 +76,8 @@ export interface Equipamento {
   nivelDasCartas: Record<IdCarta, number>;
   /** Bateria da moto. Sem informar, vale o nível 1. */
   nivelDaMoto?: number;
+  /** O que o personagem traz: balas a mais no pente e batidas que ele aguenta. */
+  vantagem?: { pente?: number; vidas?: number };
 }
 
 const ID_BOSS = 1;
@@ -106,8 +108,8 @@ export class Partida {
   recarga = 0;
   recargaTotal = 1;
 
-  /** De 0 a 1. Cheia, o veículo pode ser chamado; no ar, ela vai acabando. */
-  bateria: number = AJUSTES.voo.cargaInicial;
+  /** De 0 a 1. Cada moto chega cheia e a bateria só gasta no ar. */
+  bateria = 0;
   /** Segundos de voo com a bateria cheia. */
   readonly duracaoDoVoo: number;
   private altitude = 0;
@@ -140,7 +142,9 @@ export class Partida {
     this.pista = new Pista(seed);
     this.r = new Aleatorio(seedPara(seed, 'inimigos'));
     this.rCartas = new Aleatorio(seedPara(seed, 'cartas'));
-    this.arma = armaNoNivel(equipamento.arma, equipamento.nivelDaArma);
+    const arma = armaNoNivel(equipamento.arma, equipamento.nivelDaArma), v = equipamento.vantagem;
+    this.arma = { ...arma, pente: Math.round(arma.pente * (v?.pente ?? 1)) };
+    this.estado.extras = v?.vidas ?? 0;
     this.balas = this.arma.pente;
     this.duracaoDoVoo = duracaoDoVoo(equipamento.nivelDaMoto ?? 1);
     this.pista.garantirAte(AJUSTES.pista.visao);
@@ -298,7 +302,6 @@ export class Partida {
     if (i.ataque && agora < i.ataque.de) i.ataque.cancelado = true;
     this.inimigos.splice(this.inimigos.indexOf(i), 1);
     this.mortes++;
-    this.carregar(AJUSTES.voo.porInimigo, efeitos);
     this.pontuarCombo();
     this.soltarMoedas(i, INIMIGOS[i.tipo].moedas + Math.floor(this.volta / 2));
     efeitos.push({ tipo: 'morte', ponto: { x: i.x, y: i.y, z: i.z } });
@@ -348,14 +351,15 @@ export class Partida {
   // ---------- Veículo ----------
 
   get podeVoar(): boolean {
-    return this.bateria >= 1 && this.estado.vivo && !this.estado.voando && (this.fase === 'obstaculos' || this.fase === 'horda');
+    return this.estado.vivo && !this.estado.voando && (this.fase === 'obstaculos' || this.fase === 'horda');
   }
 
-  /** Chama o veículo: sobe para o céu e o relógio da fase para até o pouso. */
+  /** Chama o veículo: sobe para o céu e o relógio da fase para até o pouso. Quem controla o estoque é quem chama. */
   decolar(efeitos: Efeito[]): boolean {
     if (!this.podeVoar) return false;
     const e = this.estado;
     Object.assign(e, { voando: true, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0, protegido: AJUSTES.protecao.voo });
+    this.bateria = 1;
     this.esquecerAtaques();
     this.pista.criarCeu(e.distancia, e.distancia + velocidadeEm(e.distancia) * (this.duracaoDoVoo + 1));
     efeitos.push({ tipo: 'decolou' });
@@ -379,18 +383,13 @@ export class Partida {
   }
 
   private cuidarDoVeiculo(voava: boolean, efeitos: Efeito[]): void {
-    const e = this.estado, { voo } = AJUSTES;
+    const e = this.estado;
     if (voava && !e.voando) { this.pousar(); efeitos.push({ tipo: 'caiu' }); return; }
     if (e.voando) {
       this.inicioDaFase += DT;
       this.bateria -= DT / this.duracaoDoVoo;
       if (this.bateria <= 0) { sairDoVeiculo(e); this.pousar(); efeitos.push({ tipo: 'bateria-acabou' }); }
-    } else if (this.bateria < 1) this.carregar(DT / voo.recarga, efeitos);
-  }
-  private carregar(quanto: number, efeitos: Efeito[]): void {
-    if (this.estado.voando || this.bateria >= 1) return;
-    this.bateria = Math.min(1, this.bateria + quanto);
-    if (this.bateria >= 1) efeitos.push({ tipo: 'veiculo-pronto' });
+    }
   }
 
   // ---------- O que fazer agora ----------

@@ -269,7 +269,7 @@ export class Personagem {
     m.x = x; m.y = y;
     const passo = parado ? 0 : Math.sin(this.acoes.correr.time / this.acoes.correr.getClip().duration * TAU * 2);
     // Só balança para fora: para dentro estão as costas.
-    const alvoF = parado ? 0.02 : limitar(0.16 - vy * 0.075 + passo * 0.06 + (e.voando ? 0.42 : 0), 0.05, 0.85);
+    const alvoF = parado ? 0.02 : limitar(0.16 - vy * 0.075 + passo * 0.06 + (e.voando ? 0.08 + Math.sin(this.relogio * 11) * 0.05 : 0), 0.05, e.voando ? 0.3 : 0.85);
     const alvoL = limitar(-vx * 0.05, -0.55, 0.55) + (parado ? Math.sin(this.relogio * 1.3) * 0.02 : passo * 0.03);
     m.vf += ((alvoF - m.f) * 170 - m.vf * 15) * t; m.f += m.vf * t;
     m.vl += ((alvoL - m.l) * 170 - m.vl * 13) * t; m.l += m.vl * t;

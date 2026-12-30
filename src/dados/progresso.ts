@@ -1,6 +1,6 @@
 import { ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta, type IdCarta } from '../config/cartas';
-import { CORACOES } from '../config/loja';
+import { CORACOES, MOTOS } from '../config/loja';
 import { NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, precoDoResgate, type IdPersonagem } from '../config/personagens';
 
@@ -17,6 +17,8 @@ export interface Progresso {
   /** Nível de cada arma. 0 = ainda não comprou. */
   armas: Record<IdArma, number>;
   cartas: Record<IdCarta, number>;
+  /** Motos guardadas: cada voo gasta uma. */
+  motos: number;
   /** Nível da bateria da moto. */
   moto: number;
   recorde: Recorde;
@@ -26,7 +28,7 @@ const CHAVE = 'rushbug:progresso';
 
 export function progressoInicial(): Progresso {
   return {
-    versao: 1, moedas: 0, coracoes: CORACOES.iniciais, personagem: 'menino', arma: 'pistola',
+    versao: 1, moedas: 0, coracoes: CORACOES.iniciais, motos: MOTOS.iniciais, personagem: 'menino', arma: 'pistola',
     personagens: Object.fromEntries(PERSONAGENS.map((c) => [c.id, false])) as Record<IdPersonagem, boolean>,
     armas: { pistola: 1, rajada: 0, canhao: 0 },
     cartas: Object.fromEntries(CARTAS.map((c) => [c.id, 1])) as Record<IdCarta, number>,
@@ -46,6 +48,7 @@ export function interpretar(texto: string | null): Progresso {
   if (typeof s !== 'object' || s === null) return p;
   p.moedas = inteiro(s.moedas, 0, 9_999_999, p.moedas);
   p.coracoes = inteiro(s.coracoes, 0, 9_999_999, p.coracoes);
+  p.motos = inteiro(s.motos, 0, 9_999_999, p.motos);
   for (const a of ARMAS) p.armas[a.id] = inteiro(s.armas?.[a.id], a.preco === 0 ? 1 : 0, NIVEL_MAXIMO, p.armas[a.id]);
   for (const c of CARTAS) p.cartas[c.id] = inteiro(s.cartas?.[c.id], 1, NIVEL_MAXIMO_CARTA, 1);
   p.moto = inteiro(s.moto, 1, NIVEL_MAXIMO_MOTO, 1);
@@ -111,6 +114,17 @@ export function comprarCoracoes(p: Progresso, i: number): boolean {
   const pacote = CORACOES.pacotes[i];
   if (!pacote || !pagar(p, pacote.preco)) return false;
   p.coracoes += pacote.quantos;
+  return true;
+}
+export function comprarMotos(p: Progresso, i: number): boolean {
+  const pacote = MOTOS.pacotes[i];
+  if (!pacote || !pagar(p, pacote.preco)) return false;
+  p.motos += pacote.quantos;
+  return true;
+}
+export function gastarMoto(p: Progresso): boolean {
+  if (p.motos < 1) return false;
+  p.motos--;
   return true;
 }
 export function gastarCoracoes(p: Progresso, quantos: number): boolean {

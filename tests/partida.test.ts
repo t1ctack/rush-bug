@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AJUSTES } from '../src/config/ajustes';
 import { CARTAS, SORTE, type IdCarta } from '../src/config/cartas';
 import { JogadorRobo } from '../src/sim/jogador-robo';
+import { ARMAS, NIVEL_MAXIMO } from '../src/config/armas';
+import { personagemPorId } from '../src/config/personagens';
 import { Partida, type Efeito, type Equipamento } from '../src/sim/partida';
 import type { Evento } from '../src/sim/corrida';
 
@@ -28,9 +30,7 @@ function jogar(seed: number, voltas: number, robo = new JogadorRobo(), equipamen
 
 describe('ciclo', () => {
   it('repete obstáculos, horda e boss, e o primeiro boss chega perto de 1 minuto', () => {
-    const robo = new JogadorRobo();
-    robo.voa = false;
-    const r = jogar(3, 2, robo);
+    const r = jogar(3, 2);
     expect(r.fases.slice(0, 6)).toEqual(['obstaculos', 'horda', 'boss', 'obstaculos', 'horda', 'boss']);
     expect(r.chegadaDoBoss).toBeGreaterThan(50);
     expect(r.chegadaDoBoss).toBeLessThan(65);
@@ -99,13 +99,13 @@ describe('reviver', () => {
 });
 
 describe('veículo', () => {
-  const pronto = (seed = 2) => { const p = new Partida(seed, basico); p.bateria = 1; return p; };
+  const pronto = (seed = 2) => new Partida(seed, basico);
 
-  it('só sai com a bateria cheia, voa até ela acabar e pousa vivo', () => {
+  it('chega cheia, voa até a bateria acabar e pousa vivo', () => {
     const p = new Partida(2, basico), ev: Evento[] = [], ef: Efeito[] = [];
-    expect(p.decolar(ef)).toBe(false);
-    p.bateria = 1;
     expect(p.decolar(ef)).toBe(true);
+    expect(p.bateria).toBe(1);
+    expect(p.decolar(ef)).toBe(false);
     p.pista.ceu = [];
     const inicio = p.estado.tempo;
     while (p.estado.voando) { p.estado.protegido = 1; p.avancar(ev, ef); }
@@ -132,7 +132,6 @@ describe('veículo', () => {
 
   it('bateria melhor voa por mais tempo, com obstáculos até o fim', () => {
     const p = new Partida(3, { ...basico, nivelDaMoto: 5 }), ev: Evento[] = [], ef: Efeito[] = [];
-    p.bateria = 1;
     p.decolar(ef);
     const inicio = p.estado.tempo, de = p.estado.distancia;
     const ultimo = p.pista.ceu.at(-1)!.inicio;
@@ -153,12 +152,34 @@ describe('veículo', () => {
     let voos = 0, quedas = 0;
     for (let seed = 1; seed <= 25; seed++) {
       const p = pronto(seed), robo = new JogadorRobo(), ev: Evento[] = [], ef: Efeito[] = [];
+      robo.motos = 1;
       while (p.estado.vivo && p.estado.tempo < 17) { robo.jogar(p, ev, ef); p.avancar(ev, ef); quedas += ef.filter((f) => f.tipo === 'caiu').length; ev.length = ef.length = 0; }
       voos += robo.voos;
     }
     expect(voos).toBe(25);
     expect(quedas).toBeLessThanOrEqual(1);
   }, 120_000);
+});
+
+describe('vantagens', () => {
+  it('Luis carrega 50% mais balas em toda arma e nível', () => {
+    const { vantagem } = personagemPorId('menino');
+    for (const a of ARMAS) for (let n = 1; n <= NIVEL_MAXIMO; n++) {
+      const eq = { ...basico, arma: a.id, nivelDaArma: n }, normal = new Partida(1, eq), luis = new Partida(1, { ...eq, vantagem });
+      expect(luis.balas).toBe(luis.arma.pente);
+      expect(luis.arma.pente / normal.arma.pente).toBeGreaterThan(1.3);
+      expect(luis.arma.pente / normal.arma.pente).toBeLessThan(1.7);
+      expect(luis.arma.dano).toBe(normal.arma.dano);
+    }
+  });
+
+  it('Gabi bate duas vezes e segue; na terceira cai', () => {
+    const p = new Partida(1, { ...basico, vantagem: personagemPorId('menina').vantagem }), ev: Evento[] = [], ef: Efeito[] = [];
+    const batidas: number[] = [];
+    while (p.estado.vivo && p.estado.tempo < 120) { p.avancar(ev, ef); if (ev.includes('renasceu')) batidas.push(p.estado.extras); ev.length = ef.length = 0; }
+    expect(batidas).toEqual([1, 0]);
+    expect(p.estado.vivo).toBe(false);
+  });
 });
 
 describe('aviso do que fazer', () => {

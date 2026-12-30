@@ -5,7 +5,7 @@ import { ARMAS } from './config/armas';
 import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
 import { avaliarAparelho, descer, NOME_DA_QUALIDADE, type Qualidade } from './config/graficos';
 import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from './config/personagens';
-import { escolherPrimeiro, gastarCoracoes, jaEscolheu, ler, salvar } from './dados/progresso';
+import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, salvar } from './dados/progresso';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
 import { Cena } from './render/cena';
@@ -51,7 +51,7 @@ const mouse = { x: 0, y: 0, apertado: false };
 let robo: ((p: Partida) => void) | null = null;
 
 function novaPartida(seed = crypto.getRandomValues(new Uint32Array(1))[0]!): Partida {
-  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto });
+  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto, vantagem: personagemPorId(progresso.personagem).vantagem });
 }
 
 // ---------- Telas ----------
@@ -72,7 +72,7 @@ function depositar(): void {
   salvar(progresso);
 }
 function mostrarSaldo(): void {
-  todos('[data-saldo]').forEach((b) => { b.textContent = num(progresso[b.dataset.saldo as 'moedas' | 'coracoes']); });
+  todos('[data-saldo]').forEach((b) => { b.textContent = num(progresso[b.dataset.saldo as 'moedas' | 'coracoes' | 'motos']); });
 }
 
 function trocarPartida(p: Partida): void {
@@ -95,6 +95,7 @@ function correr(): void {
   cena.vestir(progresso.personagem, progresso.arma);
   som.acordar();
   ultimoTexto.clear();
+  vidasNoAuge = 0;
   if (daEsquina) {
     fimDaAbertura = cena.comecarAbertura();
     som.pegar();
@@ -238,7 +239,12 @@ function comando(c: Comando): boolean {
 }
 
 function voar(): void {
-  if (tela === 'correndo' && !partida.decolar(efeitos) && !partida.estado.voando) som.vazio();
+  if (tela !== 'correndo' || partida.estado.voando) return;
+  if (progresso.motos < 1) { som.vazio(); anunciar('Sem moto', 'Compre mais na loja'); return; }
+  if (!partida.podeVoar) { som.vazio(); return; }
+  gastarMoto(progresso);
+  salvar(progresso);
+  partida.decolar(efeitos);
 }
 
 // ---------- Tela e preferências ----------
@@ -278,7 +284,7 @@ function considerar(id: IdPersonagem): void {
   cena.vestir(id, progresso.arma);
   todos('[data-primeiro]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.primeiro === id)));
   const p = personagemPorId(id);
-  el('confirmar-escolha').textContent = `Começar com ${p.artigo} ${p.nome.toLowerCase()}`;
+  el('confirmar-escolha').textContent = `Começar com ${p.artigo} ${p.nome}`;
 }
 function confirmarEscolha(): void {
   if (tela !== 'escolha' || !escolherPrimeiro(progresso, candidato)) return;
@@ -345,6 +351,7 @@ function fecharConfig(): void { mostrar(voltarDaConfig); }
 
 // ---------- Placar ----------
 
+let vidasNoAuge = 0;
 const ultimoTexto = new Map<string, string>();
 /** Só mexe na página quando o texto muda de verdade. */
 function escrever(id: string, texto: string, html = false): void {
@@ -369,14 +376,19 @@ function placar(d: number): void {
   escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
   el('municao').classList.toggle('recarregando', p.recarga > 0);
   barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.recargaTotal : 1})`;
-  const v = e.voando, pronta = p.podeVoar;
+  const v = e.voando, pronta = p.podeVoar && progresso.motos > 0;
+  escrever('veiculo-quantas', num(progresso.motos));
   const botao = el('veiculo').classList;
   botao.toggle('pronta', pronta);
   botao.toggle('voando', v);
   botao.toggle('fraca', v && p.bateria < 0.22);
-  el('veiculo-carga').style.transform = `scaleY(${Math.max(0, p.bateria)})`;
+  el('veiculo-carga').style.transform = `scaleY(${v ? Math.max(0, p.bateria) : pronta ? 1 : 0})`;
   jogo.classList.toggle('no-ceu', v);
   mostrarOrdem(p.ordem());
+  // Vidas extras do personagem e das cartas: some uma a cada batida.
+  vidasNoAuge = Math.max(vidasNoAuge, e.extras);
+  el('vidas').hidden = vidasNoAuge === 0;
+  escrever('vidas', `<span class="sr">Vidas extras: ${e.extras}</span>${Array.from({ length: vidasNoAuge }, (_, i) => `<span${i < e.extras ? '' : ' class="gasta"'}>${icone('coracao-extra')}</span>`).join('')}`, true);
   escrever('mao', p.mao.map((c) => `<span class="${c.raridade}${c.id === 'escudo' && e.escudos === 0 || c.id === 'coracao-extra' && e.extras === 0 ? ' gasta' : ''}">${icone(c.id)}</span>`).join(''), true);
   escrever('combo', p.combo > 1 ? `<b>${p.combo}×</b> moedas +${Math.round((p.bonus - 1) * 100)}%` : '', true);
 }
@@ -423,7 +435,7 @@ function reagir(): void {
   for (const ev of eventos) {
     cena.evento(ev, partida.estado);
     if (ev === 'pulou') som.pular(); else if (ev === 'pousou') som.pousar(); else if (ev === 'deslizou') som.deslizar(); else if (ev === 'trocou') som.trocar();
-    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo' || ev === 'renasceu') som.escudo(); else if (ev === 'morreu') som.morrer();
+    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo') som.escudo(); else if (ev === 'renasceu') { som.reviver(); anunciar('Vida extra!', partida.estado.extras === 0 ? 'Era a última' : partida.estado.extras === 1 ? 'Ainda tem mais uma' : `Ainda tem mais ${partida.estado.extras}`); } else if (ev === 'morreu') som.morrer();
   }
   for (const f of efeitos) {
     cena.efeito(f);
@@ -437,7 +449,6 @@ function reagir(): void {
       case 'decolou': som.decolar(); anunciar('Voando!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
       case 'caiu': som.cair(); anunciar('Moto perdida', 'Continue correndo'); break;
       case 'bateria-acabou': som.semBateria(); anunciar('Sem bateria', 'De volta à rua'); break;
-      case 'veiculo-pronto': som.veiculoPronto(); break;
       case 'aviso': som.avisar(f.ataque); break;
       case 'disparo': som.atirar(partida.arma.area > 0); break;
       case 'vazio': if (mouseNovo) som.vazio(); break;
@@ -567,7 +578,7 @@ todos('[data-secao]').forEach((b) => b.addEventListener('click', () => mostrarSe
 clicar('confirmar-escolha', confirmarEscolha);
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
 el('personagens').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-personagem]'); if (b) escolherPersonagem(b.dataset.personagem as IdPersonagem); });
-el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<button type="button" data-primeiro="${p.id}">${icone(p.id)}${p.nome}</button>`).join('');
+el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<button type="button" data-primeiro="${p.id}">${icone(p.id)}<span><strong>${p.nome}</strong><small>${p.vantagem.nome}</small></span></button>`).join('');
 todos('[data-primeiro]').forEach((b) => b.addEventListener('click', () => considerar(b.dataset.primeiro as IdPersonagem)));
 todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
 
@@ -602,6 +613,7 @@ if (import.meta.env.MODE === 'teste') {
       mostrar('correndo');
       partida = novaPartida(seed);
       const r = new JogadorRobo(pontaria);
+      r.motos = 1;
       const ev: Evento[] = [], ef: Efeito[] = [];
       while (partida.estado.vivo && !parar(partida)) { r.jogar(partida, ev, ef); partida.avancar(ev, ef); ev.length = ef.length = 0; }
       antes = { x: partida.estado.x, y: partida.estado.y, d: partida.estado.distancia };

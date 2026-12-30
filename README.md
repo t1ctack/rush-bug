@@ -6,7 +6,7 @@ O jogo se passa dentro de um videogame antigo que está deixando de existir. A c
 
 > Corra, evolua e sobreviva. Ou você será deletado!
 
-**Situação:** protótipo jogável com o ciclo completo. Personagens, inimigos, nomes e sons são provisórios.
+**Situação:** protótipo jogável com o ciclo completo. Inimigos, boss e parte dos sons são provisórios.
 
 ## O ciclo
 
@@ -16,11 +16,13 @@ Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
 2. **Horda:** pista mais livre e muitos inimigos voando e atacando.
 3. **Boss:** derrotar ou sobreviver até ele fugir. Depois, escolher 1 de 3 cartas. Matar o boss aumenta em 75% a chance de sair carta melhor.
 
-A qualquer momento das duas primeiras fases, com a bateria cheia, dá para chamar a **moto voadora**: um voo curto entre os prédios, com três faixas e três alturas. Bater no céu só derruba a moto.
+A qualquer momento das duas primeiras fases dá para gastar uma **moto voadora** do estoque: um voo curto entre os prédios, com três faixas e três alturas. Bater no céu só derruba a moto.
 
 O cenário é sorteado e muda no meio da corrida: um portal de gosma leva de **São Paulo** à **cidade neon** e de volta.
 
-Entre as corridas, as moedas compram e melhoram armas, power-ups e corações. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
+Entre as corridas, as moedas compram motos e corações e melhoram armas, power-ups e a bateria da moto.
+
+**Luis** carrega 50% mais balas no pente. **Gabi** aguenta duas batidas a mais. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 
 ## Como rodar
 
