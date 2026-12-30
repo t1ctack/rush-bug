@@ -37,6 +37,7 @@ const prefs = lerPreferencias();
 const progresso = ler();
 /** Sem 3D ou sem os modelos não há jogo: melhor dizer por quê do que deixar a tela vazia. */
 function naoAbriu(titulo: string, texto: string): never {
+  jogo.style.inset = '0';
   jogo.innerHTML = `<section class="painel centro falha" role="alert"><h2>${titulo}</h2><p>${texto}</p><button type="button" class="principal">Tentar de novo</button></section>`;
   jogo.querySelector('button')!.addEventListener('click', () => location.reload());
   throw new Error(titulo);
