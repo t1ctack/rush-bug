@@ -33,3 +33,27 @@ jobs:
           java-version: 25
       - run: npm ci
       - run: npm run test:regras
+  # Só sobe o que passou nos testes. Sem senha guardada: veja firebase/autorizar-github.sh.
+  subir:
+    needs: [testes, regras]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ciclo-completo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: subir
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/282335230114/locations/global/workloadIdentityPools/github/providers/rushbug
+          service_account: publicar@rushbug-game.iam.gserviceaccount.com
+      - run: npx --yes firebase-tools@16 deploy --only hosting,firestore:rules,firestore:indexes --project rushbug-game --non-interactive
