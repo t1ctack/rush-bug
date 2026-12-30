@@ -38,7 +38,7 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 #mao .gasta { opacity: .35; }
 .comum { color: var(--comum); } .rara { color: var(--rara); } .lendaria { color: var(--lendaria); }
 .meio { display: grid; gap: 4px; justify-items: center; }
-#fase-nome { min-height: 1em; font-size: 28px; line-height: 1; text-shadow: 0 2px 0 var(--tinta); }
+#fase-nome { min-height: 1em; font-size: 28px; line-height: 1; text-shadow: 0 2px 0 var(--tinta), 0 0 6px var(--tinta), 0 0 14px var(--tinta); }
 .barra { display: block; width: 100%; height: 12px; padding: 3px; border-radius: 3px; background: var(--tinta); }
 .barra i { display: block; height: 100%; background: var(--claro); transform-origin: 0 50%; }
 .barra.vida { height: 20px; } .barra.vida i { background: var(--vermelho); }

@@ -11,12 +11,17 @@ import { Combate } from './combate';
 import { CORES } from './cores';
 import { Estrada } from './estrada';
 import { Fragmentos } from './fragmentos';
-import { Gosma } from './gosma';
+import { GLSL_GOSMA, Gosma } from './gosma';
 import { BossVisual, Inimigos } from './inimigos';
 import { Obstaculos } from './obstaculos';
 import { amortecer, Copias, fixo, limitar } from './pecas';
 import { Personagem } from './personagem';
+import { CidadeQuebrada, EstradaQuebrada, LUZ_QUEBRADA, ObstaculosQuebrada } from './quebrada';
 import { Ceu, Veiculo } from './voo';
+
+/** Os dois visuais em comparação. */
+export type Estilo = 'quebrada' | 'neon';
+const LUZ_NEON = { nevoa: CORES.nevoa, ceuAlto: CORES.ceuAlto, ceuMeio: CORES.ceuMeio, ceuBaixo: CORES.ceuBaixo, sol: 0xffe2d2, solForca: 2.3, solDe: [-7, 15, 6] as const, ceu: 0xb9b4ff, chao: 0x4a3570, ambiente: 2.1 };
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
 
@@ -41,9 +46,11 @@ export class Cena {
   private readonly inimigos = new Inimigos();
   private readonly boss = new BossVisual();
   private readonly combate = new Combate();
-  private readonly estrada = new Estrada();
-  private readonly obstaculos = new Obstaculos();
-  private readonly cidade: Cidade;
+  private readonly cenarios: Record<Estilo, { cidade: Cidade | CidadeQuebrada; estrada: Estrada | EstradaQuebrada; obstaculos: Obstaculos | ObstaculosQuebrada }>;
+  private estilo: Estilo = 'quebrada';
+  private readonly nevoa = new THREE.Color();
+  private readonly ambiente = new THREE.HemisphereLight();
+  private readonly coresDoCeu = { a: { value: new THREE.Color() }, b: { value: new THREE.Color() }, c: { value: new THREE.Color() }, n: { value: this.nevoa }, uTempo: { value: 0 }, uNuvens: { value: 0 } };
   private readonly fragmentos = new Fragmentos();
   private readonly gosma: Gosma;
   private readonly veiculo = new Veiculo();
@@ -62,6 +69,8 @@ export class Cena {
   private golpe = 0;
   /** 0 na rua, 1 no céu. */
   private voo = 0;
+  /** 1 no menu, com a cidade limpa. */
+  private calma = 1;
   private lento = 0;
   private rapido = 0;
   calmo = false;
@@ -71,14 +80,17 @@ export class Cena {
   constructor(canvas: HTMLCanvasElement, private readonly celular: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.escala = Math.min(window.devicePixelRatio, celular ? 1.5 : 1.75);
-    const nevoa = new THREE.Color(CORES.nevoa);
-    this.cena.fog = new THREE.Fog(nevoa, FAIXA_NEVOA.x, FAIXA_NEVOA.y);
-    this.cidade = new Cidade(nevoa, FAIXA_NEVOA, celular);
+    const fog = new THREE.Fog(0, FAIXA_NEVOA.x, FAIXA_NEVOA.y);
+    fog.color = this.nevoa;
+    this.cena.fog = fog;
+    this.cenarios = {
+      neon: { cidade: new Cidade(this.nevoa, FAIXA_NEVOA, celular), estrada: new Estrada(), obstaculos: new Obstaculos() },
+      quebrada: { cidade: new CidadeQuebrada(celular), estrada: new EstradaQuebrada(celular), obstaculos: new ObstaculosQuebrada(celular) },
+    };
     this.gosma = new Gosma(celular);
     this.esquina = new Esquina(celular);
 
-    this.cena.add(new THREE.HemisphereLight(0xb9b4ff, 0x4a3570, 2.1), this.sol, this.sol.target);
-    this.sol.position.set(-7, 15, 6);
+    this.cena.add(this.ambiente, this.sol, this.sol.target);
     this.sol.target.position.set(0, 0, -7);
     if (!celular) {
       this.renderer.shadowMap.enabled = true;
@@ -93,25 +105,49 @@ export class Cena {
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    this.cena.add(this.ceu(), this.cidade.grupo, this.estrada.grupo, this.obstaculos.grupo, this.boneco.grupo, this.amigo.grupo, this.esquina.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.gosma.malha, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
+    for (const c of Object.values(this.cenarios)) this.cena.add(c.cidade.grupo, c.estrada.grupo, c.obstaculos.grupo);
+    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.esquina.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.gosma.malha, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
+    this.mudarEstilo('quebrada');
+  }
+
+  /** Troca cidade, rua, obstáculos e luz. As regras não mudam. */
+  mudarEstilo(e: Estilo): void {
+    this.estilo = e;
+    const l = e === 'neon' ? LUZ_NEON : LUZ_QUEBRADA;
+    for (const [id, c] of Object.entries(this.cenarios)) c.cidade.grupo.visible = c.estrada.grupo.visible = c.obstaculos.grupo.visible = id === e;
+    this.nevoa.set(l.nevoa);
+    this.coresDoCeu.a.value.set(l.ceuAlto); this.coresDoCeu.b.value.set(l.ceuMeio); this.coresDoCeu.c.value.set(l.ceuBaixo);
+    this.coresDoCeu.uNuvens.value = e === 'quebrada' ? 1 : 0;
+    this.ambiente.color.set(l.ceu); this.ambiente.groundColor.set(l.chao); this.ambiente.intensity = l.ambiente;
+    this.sol.color.set(l.sol); this.sol.intensity = l.solForca;
+    this.sol.position.fromArray(l.solDe);
+    this.esquina.mudarEstilo(e === 'quebrada');
   }
 
   private ceu(): THREE.Mesh {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { a: { value: new THREE.Color(CORES.ceuAlto) }, b: { value: new THREE.Color(CORES.ceuMeio) }, c: { value: new THREE.Color(CORES.ceuBaixo) }, n: { value: new THREE.Color(CORES.nevoa) } },
+      uniforms: this.coresDoCeu,
       vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 a, b, c, n;
-        void main(){ float h = normalize(v).y;
+      fragmentShader: `${GLSL_GOSMA} varying vec3 v; uniform vec3 a, b, c, n; uniform float uNuvens, uTempo;
+        void main(){ vec3 d = normalize(v); float h = d.y;
           // Degraus: o céu também é de videogame antigo.
-          h = floor(h * 44.) / 44.;
-          vec3 k = mix(n, c, smoothstep(-.02, .07, h)); k = mix(k, vec3(.022, .018, .075), smoothstep(.0, -.2, h)); k = mix(k, b, smoothstep(.07, .28, h)); k = mix(k, a, smoothstep(.28, .7, h));
+          if (uNuvens < .5) h = floor(h * 44.) / 44.;
+          vec3 k = mix(n, c, smoothstep(-.02, .07, h)); k = mix(k, uNuvens > .5 ? n * .6 : vec3(.022, .018, .075), smoothstep(.0, -.2, h)); k = mix(k, b, smoothstep(.07, .28, h)); k = mix(k, a, smoothstep(.28, .7, h));
+          if (uNuvens > .5 && h > .02) {
+            // Nuvens de pincel: sombra lilás embaixo, sol em cima.
+            vec2 p = vec2(atan(d.x, -d.z) * 5., h * 13.) + vec2(uTempo * .006, 0.);
+            float f = gBolhas(p * vec2(.8, 1.)) + .35 * gRuido(p * 3.3) - .17, f2 = gBolhas(p * vec2(.8, 1.) + vec2(.12, .22)) + .35 * gRuido((p + vec2(.12, .22)) * 3.3) - .17;
+            float tem = smoothstep(.56, .62, f) * smoothstep(.02, .12, h) * smoothstep(.75, .35, h);
+            k = mix(k, mix(vec3(.93, .56, .47), vec3(1., .9, .74), smoothstep(-.05, .09, f - f2)), tem * .9);
+          }
           gl_FragColor = vec4(k, 1.);
           #include <colorspace_fragment>
         }`,
     });
     const malha = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 24), m);
-    malha.renderOrder = -1;
+    // Por último: o céu só é calculado onde nada o cobre.
+    malha.renderOrder = 9;
     return malha;
   }
 
@@ -225,22 +261,26 @@ export class Cena {
     this.tempo += dt;
     x = this.atuarNaEsquina(x, distancia, dt, menu);
     const e = partida.estado;
+    const { cidade, estrada, obstaculos } = this.cenarios[this.estilo];
+    this.coresDoCeu.uTempo.value = this.tempo;
     const p = progresso(distancia);
     const v = andando ? velocidadeEm(distancia) : 0;
 
     const tempo = this.calmo ? this.tempo * 0.25 : this.tempo;
     this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
-    this.estrada.atualizar(this.base + distancia);
+    estrada.atualizar(this.base + distancia);
     this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
     this.ceuObstaculos.grupo.visible = !menu;
     this.ceuObstaculos.atualizar(partida.pista.ceu, distancia);
-    this.obstaculos.grupo.visible = this.combate.grupo.visible = !menu;
-    this.obstaculos.atualizar(partida.pista, e.indice, distancia);
+    obstaculos.grupo.visible = this.combate.grupo.visible = !menu;
+    obstaculos.atualizar(partida.pista, e.indice, distancia);
     this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
     this.inimigos.atualizar(partida, this.tempo);
     this.boss.atualizar(partida.boss, partida, this.tempo, dt);
-    this.cidade.atualizar(this.base + distancia, tempo);
+    // Enquanto os dois conversam, a rua ainda está inteira; a gosma chega junto com o susto.
+    this.calma = amortecer(this.calma, menu && this.abre < 0 ? 1 : 0, menu && this.abre < 0 ? 30 : 1.6, dt);
+    cidade.atualizar(this.base + distancia, tempo, this.calma);
     this.fragmentos.atualizar(dt, this.voo > 0.5 ? 0 : v);
     this.boneco.atualizar(e, x, y, dt, menu);
     this.boneco.grupo.position.y += ESQUINA.y * limitar((x - 3.6) / 0.3);

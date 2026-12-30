@@ -107,7 +107,7 @@ export class Cidade {
     this.grupo.add(this.predios.malha);
   }
 
-  atualizar(distancia: number, tempo: number): void {
+  atualizar(distancia: number, tempo: number, _calma = 0): void {
     this.material.uniforms.uTempo!.value = tempo;
     this.predios.comecar();
     const primeiro = Math.floor((distancia - ATRAS) / LOTE);

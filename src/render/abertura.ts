@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { IdPersonagem } from '../config/personagens';
 import { GLSL_GOSMA } from './gosma';
+import { peca } from './modelos';
+import { materialCenario } from './quebrada';
 import { bola, caixa, cilindro, juntar, limitar, materialContorno, materialDesenho } from './pecas';
 
 /** Onde fica o poste da conversa, na calçada da direita. */
@@ -15,6 +17,8 @@ export const ABERTURA = { susto: 0.12, agarra: 0.45, puxa: 0.95, corre: 1.75 };
 export class Esquina {
   readonly grupo = new THREE.Group();
   private readonly baloes: THREE.Group[] = [];
+  private readonly antigo: THREE.Object3D[];
+  private readonly novo: THREE.Mesh;
   private readonly anel: THREE.Mesh;
   private readonly bolha: THREE.Mesh;
   private readonly bracos: THREE.Mesh[] = [];
@@ -30,6 +34,11 @@ export class Esquina {
     this.grupo.add(malha, contorno);
     const lampada = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.8), new THREE.MeshBasicMaterial({ color: 0xfff3d6 }));
     lampada.position.set(0, 5.07, 0.58);
+    this.antigo = [malha, contorno, lampada];
+    this.novo = new THREE.Mesh(peca('poste'), materialCenario({ celular }));
+    this.novo.position.z = -0.48; this.novo.rotation.y = Math.PI;
+    this.novo.castShadow = true;
+    this.grupo.add(this.novo);
     this.anel = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.52, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a3d }));
     this.anel.position.y = 0.025;
     this.grupo.add(lampada, this.anel);
@@ -71,6 +80,9 @@ export class Esquina {
       this.grupo.add(m);
     }
   }
+
+  /** O poste acompanha o cenário escolhido. */
+  mudarEstilo(quebrada: boolean): void { this.novo.visible = quebrada; this.antigo.forEach((o) => { o.visible = !quebrada; }); }
 
   /** `t` é o tempo da abertura; negativo enquanto os dois só conversam. */
   atualizar(escolhido: IdPersonagem, t: number, tempo: number, distancia: number, retrato = 0): void {

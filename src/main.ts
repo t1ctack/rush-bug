@@ -7,7 +7,7 @@ import { PERSONAGENS, type IdPersonagem } from './config/personagens';
 import { gastarCoracoes, ler, salvar } from './dados/progresso';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
-import { Cena } from './render/cena';
+import { Cena, type Estilo } from './render/cena';
 import { carregarModelos } from './render/modelos';
 import { agir, DT, type Acao, type Evento } from './sim/corrida';
 import { Partida, type Efeito, type Ordem } from './sim/partida';
@@ -263,6 +263,14 @@ function escolherPersonagem(id: IdPersonagem): void {
   todos('[data-personagem]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.personagem === id)));
   cena.vestir(id, progresso.arma);
 }
+function escolherEstilo(e: Estilo): void {
+  prefs.estilo = e;
+  salvarPreferencias(prefs);
+  cena.mudarEstilo(e);
+  jogo.dataset.estilo = e;
+  todos('[data-estilo]').forEach((b) => { if (b !== jogo) b.setAttribute('aria-pressed', String(b.dataset.estilo === e)); });
+}
+
 function preferir(chave: 'calmo' | 'mudo' | 'semMusica', v: boolean): void {
   prefs[chave] = v;
   cena.calmo = prefs.calmo;
@@ -493,6 +501,7 @@ todos('[data-posicao]').forEach((b) => b.addEventListener('click', () => escolhe
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
 el('personagens').innerHTML = PERSONAGENS.map((p) => `<button type="button" data-personagem="${p.id}">${p.nome}</button>`).join('');
 todos('[data-personagem]').forEach((b) => b.addEventListener('click', () => escolherPersonagem(b.dataset.personagem as IdPersonagem)));
+todos('button[data-estilo]').forEach((b) => b.addEventListener('click', () => escolherEstilo(b.dataset.estilo as Estilo)));
 for (const k of ['calmo', 'mudo', 'semMusica'] as const) el(k).addEventListener('change', () => preferir(k, el<HTMLInputElement>(k).checked));
 todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
 
@@ -507,6 +516,7 @@ preferir('mudo', prefs.mudo);
 preferir('semMusica', prefs.semMusica);
 escolherPersonagem(progresso.personagem);
 escolherPosicao(prefs.posicao);
+escolherEstilo(prefs.estilo);
 mostrar('menu');
 cena.renderer.setAnimationLoop(quadro);
 

@@ -188,11 +188,11 @@ def casquete(m, k, w, regra, folga=.012):
         q = p - centro
         if q.y > -.02:
             t = suave(-.09, .03, q.z)
-            base.v[i] = centro + q * (1 - (1 - t) * (folga + .001) / max(.1, q.length))
+            base.v[i] = centro + q * (1 - (1 - t) * (folga - .002) / max(.1, q.length))
     novo = {}
     for f in base.f:
         if all(regra(base.v[i] - CABECA) for i in f):
-            m.f.append(tuple(novo.setdefault(i, None) if novo.get(i) is not None else novo.__setitem__(i, m.ponto(base.v[i], k(base.v[i]) if callable(k) else k, w)) or novo[i] for i in f))
+            m.f.append(tuple(novo.setdefault(i, None) if novo.get(i) is not None else novo.__setitem__(i, m.ponto(base.v[i], k(base.v[i]) if callable(k) else k, w, 0)) or novo[i] for i in f))
 
 
 def pontos_na_cabeca(n, regra, folga=.0):

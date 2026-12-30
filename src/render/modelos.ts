@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import arquivo from '../modelos/personagens.glb.gz?url';
+import arquivoBonecos from '../modelos/personagens.glb.gz?url';
+import arquivoCenario from '../modelos/cenario.glb.gz?url';
 
 /** Clipes de animação que vêm no arquivo (ver blender/exportar.py). */
 export type Clipe = 'correr' | 'pular' | 'mortal' | 'deslizar' | 'levar' | 'mirar' | 'atirar' | 'pilotar' | 'encostar' | 'falar' | 'susto' | 'socorro' | 'cair' | 'festa';
@@ -16,26 +17,35 @@ async function baixar(url: string): Promise<Uint8Array<ArrayBuffer>> {
   return Uint8Array.from(texto, (c) => c.charCodeAt(0));
 }
 
-export async function carregarModelos(): Promise<void> {
-  const bytes = await baixar(arquivo);
+async function abrir(url: string): Promise<GLTF> {
+  const bytes = await baixar(url);
   // Alguns servidores já entregam o .gz aberto: só descomprime se ainda estiver fechado.
   const fechado = bytes[0] === 0x1f && bytes[1] === 0x8b;
   const aberto = fechado ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : bytes.buffer;
-  const gltf = await new GLTFLoader().parseAsync(aberto, '');
-  const soltos = new Map<string, THREE.BufferGeometry>();
-  gltf.scene.traverse((o) => {
+  return new GLTFLoader().parseAsync(aberto, '');
+}
+
+/** Peças sem esqueleto, com as medidas já desfeitas da compactação: são montadas e repetidas por fora. */
+function separar(cena: THREE.Object3D, soltos: Map<string, THREE.BufferGeometry>): void {
+  cena.updateMatrixWorld(true);
+  cena.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh) return;
-    // Desfaz a compactação: as armas são montadas e giradas por fora.
     const g = o.geometry.clone() as THREE.BufferGeometry;
     for (const n of ['position', 'normal'] as const) {
       const a = g.attributes[n]!, f = new Float32Array(a.count * 3);
       for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3);
       g.setAttribute(n, new THREE.BufferAttribute(f, 3));
     }
-    o.updateWorldMatrix(true, false);
     soltos.set(o.name, g.applyMatrix4(o.matrixWorld));
   });
-  modelos = { cena: gltf.scene, clipes: new Map(gltf.animations.map((a) => [a.name as Clipe, a])), soltos };
+}
+
+export async function carregarModelos(): Promise<void> {
+  const [bonecos, cenario] = await Promise.all([abrir(arquivoBonecos), abrir(arquivoCenario)]);
+  const soltos = new Map<string, THREE.BufferGeometry>();
+  separar(bonecos.scene, soltos);
+  separar(cenario.scene, soltos);
+  modelos = { cena: bonecos.scene, clipes: new Map(bonecos.animations.map((a) => [a.name as Clipe, a])), soltos };
 }
 
 const prontos = (): Modelos => { if (!modelos) throw new Error('Os modelos ainda não foram carregados.'); return modelos; };

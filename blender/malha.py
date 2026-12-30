@@ -112,6 +112,32 @@ class Malha:
         aneis = [(Vector(c) + m[2] * z, m[0], m[1], (h[0] - e) * 1.19, (h[1] - e) * 1.19, k, w) for z, e in zs]
         self.tubo(aneis, 16, contorno=contorno, quadrado=.42)
 
+    def cubo(self, c, d, k, w=None, mat=1.0, giro=0.0, topo=None):
+        """Caixa de quina viva. topo: cor da face de cima."""
+        c, h = Vector(c), [x / 2 for x in d]
+        cs, sn = math.cos(giro), math.sin(giro)
+        def p(x, y, z): return c + Vector(((x * cs - y * sn), (x * sn + y * cs), z))
+        X, Y, Z = h
+        faces = (((-X, -Y, -Z), (-X, Y, -Z), (X, Y, -Z), (X, -Y, -Z)), ((-X, -Y, Z), (X, -Y, Z), (X, Y, Z), (-X, Y, Z)), ((-X, -Y, -Z), (X, -Y, -Z), (X, -Y, Z), (-X, -Y, Z)),
+                 ((X, -Y, -Z), (X, Y, -Z), (X, Y, Z), (X, -Y, Z)), ((X, Y, -Z), (-X, Y, -Z), (-X, Y, Z), (X, Y, Z)), ((-X, Y, -Z), (-X, -Y, -Z), (-X, -Y, Z), (-X, Y, Z)))
+        for i, f in enumerate(faces):
+            if i == 0 and c.z - Z < .02: continue
+            self.f.append(tuple(self.ponto(p(*q), topo if topo and i == 1 else k, w or {}, mat) for q in f))
+
+    def painel(self, c, u, v, larg, alt, k, mat=1.0, nu=1, nv=1):
+        """Parede dividida em quadros, para a sombra pintada ter onde aparecer."""
+        c, u, v = Vector(c), Vector(u), Vector(v)
+        g = [[self.ponto(c + u * (larg * (i / nu - .5)) + v * (alt * (j / nv - .5)), k, {}, mat) for i in range(nu + 1)] for j in range(nv + 1)]
+        for j in range(nv):
+            for i in range(nu): self.f.append((g[j][i], g[j][i + 1], g[j + 1][i + 1], g[j + 1][i]))
+
+    def chapa(self, pontos, k, mat=1.0, olha=None):
+        """Polígono convexo solto, no espaço. olha: direção para onde a face tem de estar virada."""
+        if olha:
+            a, b, c = (Vector(p) for p in pontos[:3])
+            if (b - a).cross(c - a).dot(Vector(olha)) < 0: pontos = list(pontos)[::-1]
+        self.f.append(tuple(self.ponto(p, k, {}, mat) for p in pontos))
+
     def desenho(self, poligono, k, w, alvo, frente, afasta=.003, contorno=0.0):
         """Projeta um polígono 2D (x, z) na superfície, como um traço pintado."""
         n = len(poligono)
@@ -192,7 +218,7 @@ class Malha:
             self.c[i] = tuple(c * (1 - s + s * q) for c, q in zip(self.c[i], tinta))
         bpy.data.meshes.remove(me)
 
-    def objeto(self, nome, armadura=None, liso=True):
+    def objeto(self, nome, armadura=None, liso=True, quina=None):
         me = bpy.data.meshes.new(nome)
         me.from_pydata([v[:] for v in self.v], [], self.f)
         me.validate(); me.update()
@@ -201,6 +227,7 @@ class Malha:
         me.color_attributes.active_color = at
         if liso:
             me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+        if quina: me.set_sharp_from_angle(angle=quina)
         o = bpy.data.objects.new(nome, me)
         bpy.context.collection.objects.link(o)
         if armadura:
