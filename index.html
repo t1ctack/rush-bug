@@ -46,7 +46,11 @@
         <button id="correr" class="principal" type="button">Correr</button>
         <button id="abrir-loja" class="principal claro" type="button">Loja</button>
       </div>
-      <button id="abrir-config" class="segundo" type="button">Configurações</button>
+      <div class="atalhos">
+        <button id="abrir-ranking" class="segundo" type="button">Ranking</button>
+        <button id="abrir-conta" class="segundo" type="button">Entrar</button>
+        <button id="abrir-config" class="segundo" type="button">Configurações</button>
+      </div>
     </div>
   </section>
 
@@ -87,6 +91,27 @@
       <button type="button" data-secao="creditos">Créditos</button>
     </nav>
     <div id="ajustes" class="rolagem" tabindex="-1"></div>
+  </section>
+
+  <section class="painel loja ranking" aria-labelledby="ranking-titulo">
+    <header>
+      <button id="fechar-ranking" class="segundo" type="button">Voltar</button>
+      <h2 id="ranking-titulo">Ranking</h2>
+    </header>
+    <nav class="abas" aria-label="Tipos de ranking">
+      <button type="button" data-placar="distancia">Distância</button>
+      <button type="button" data-placar="mortes">Inimigos</button>
+      <button type="button" data-placar="bosses">Bosses</button>
+    </nav>
+    <div id="classificacao" class="rolagem" tabindex="-1"></div>
+  </section>
+
+  <section class="painel loja conta" aria-labelledby="conta-titulo">
+    <header>
+      <button id="fechar-conta" class="segundo" type="button">Voltar</button>
+      <h2 id="conta-titulo">Conta</h2>
+    </header>
+    <div id="dados-da-conta" class="rolagem" tabindex="-1"></div>
   </section>
 
   <section class="painel centro pausa" aria-label="Pausa">

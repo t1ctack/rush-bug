@@ -14,6 +14,8 @@ const MENU: Record<string, Comando> = { Space: 'confirmar', Enter: 'confirmar', 
 export function ouvirTeclado(aoAgir: (a: Acao) => void, aoComandar: (c: Comando) => boolean): void {
   window.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    // Escrevendo o apelido, W, A, S e D são letras.
+    if (ev.target instanceof HTMLInputElement && ev.target.type === 'text' && ev.code !== 'Escape') return;
     const acao = CORRIDA[ev.code];
     if (acao) {
       ev.preventDefault();

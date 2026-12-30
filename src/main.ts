@@ -6,6 +6,8 @@ import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
 import { avaliarAparelho, descer, NOME_DA_QUALIDADE, type Qualidade } from './config/graficos';
 import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from './config/personagens';
 import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, salvar } from './dados/progresso';
+import { FIREBASE } from './config/conta';
+import { Conta, temConta } from './dados/conta';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
 import { Cena } from './render/cena';
@@ -14,13 +16,16 @@ import { agir, DT, type Acao, type Evento } from './sim/corrida';
 import { Partida, type Efeito, type Ordem } from './sim/partida';
 import { velocidadeEm } from './sim/velocidade';
 import { Configuracoes, type Secao } from './ui/configuracoes';
+import type { Nuvem, Placar } from './nuvem/tipos';
+import { TelaDaConta } from './ui/conta';
 import { icone } from './ui/icones';
 import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Preferencias } from './ui/preferencias';
+import { TelaDoRanking } from './ui/ranking';
 import type { Clima } from './audio/musica';
 import { Som } from './audio/som';
 
-type Tela = 'escolha' | 'config' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
+type Tela = 'escolha' | 'config' | 'conta' | 'ranking' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -54,6 +59,48 @@ function novaPartida(seed = crypto.getRandomValues(new Uint32Array(1))[0]!): Par
   return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto, vantagem: personagemPorId(progresso.personagem).vantagem });
 }
 
+// ---------- Conta ----------
+
+/** Uma vez só, e só quando precisa: quem joga sem conta nunca baixa o serviço de contas. */
+let nuvem: Promise<Nuvem> | null = null;
+async function criarNuvem(): Promise<Nuvem> {
+  if (import.meta.env.MODE === 'teste') { const { NuvemDeMentira } = await import('./nuvem/memoria'); return new NuvemDeMentira(); }
+  const { NuvemFirebase } = await import('./nuvem/firebase');
+  return new NuvemFirebase(FIREBASE!);
+}
+function ligarNuvem(): Promise<Nuvem> {
+  nuvem ??= criarNuvem().then((n) => { conta.ligar(n); return n; }).catch((e: unknown) => { nuvem = null; throw e; });
+  return nuvem;
+}
+// Na prévia de arquivo único a rede é bloqueada: nem oferece.
+const comNuvem = import.meta.env.MODE === 'teste' || (import.meta.env.MODE !== 'unico' && FIREBASE !== null) ? ligarNuvem : null;
+
+const conta = new Conta(progresso, () => salvar(progresso), (trocou) => {
+  if (trocou) { mostrarSaldo(); desenharPersonagens(); if (tela !== 'correndo' && tela !== 'caindo') cena.vestir(progresso.personagem, progresso.arma); if (tela === 'loja') loja.desenhar(); }
+  ranking.esquecer();
+  desenharAtalho();
+  if (tela === 'conta') { if (conta.estado === 'fora' && !jaEscolheu(progresso)) voltarAoMenu(); else telaDaConta.desenhar(); }
+});
+/** Salva no aparelho e avisa a conta, que manda para o servidor quando puder. */
+function guardar(): void { salvar(progresso); conta.mexeu(); }
+
+const telaDaConta = new TelaDaConta(el('dados-da-conta'), conta, comNuvem);
+const ranking = new TelaDoRanking(el('classificacao'), conta, comNuvem);
+function desenharAtalho(): void { el('abrir-conta').textContent = conta.perfil?.apelido ?? (conta.estado === 'fora' ? 'Entrar' : 'Conta'); }
+function abrirConta(): void { mostrar('conta'); void telaDaConta.abrir(); }
+/** Quem entrou numa conta nova pode sair daqui sem ter escolhido personagem. */
+function voltarAoMenu(): void {
+  if (jaEscolheu(progresso)) { mostrar('menu'); return; }
+  considerar('menino');
+  mostrar('escolha');
+}
+function abrirRanking(p: Placar = ranking.placar): void {
+  if (tela !== 'ranking') mostrar('ranking');
+  todos('[data-placar]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.placar === p)));
+  el('classificacao').scrollTop = 0;
+  void ranking.abrir(p);
+}
+
 // ---------- Telas ----------
 
 function mostrar(nova: Tela): void {
@@ -70,12 +117,24 @@ function depositar(): void {
   progresso.moedas += partida.moedas - depositado;
   depositado = partida.moedas;
   salvar(progresso);
+  if (partida.estado.tempo > 0 && !encerrada) conta.andamento(partida, progresso.personagem);
 }
 function mostrarSaldo(): void {
   todos('[data-saldo]').forEach((b) => { b.textContent = num(progresso[b.dataset.saldo as 'moedas' | 'coracoes' | 'motos']); });
 }
 
+/** A corrida atual já foi para a conta. */
+let encerrada = false;
+function encerrar(): void {
+  if (encerrada) return;
+  depositar();
+  encerrada = true;
+  conta.terminou();
+}
+
 function trocarPartida(p: Partida): void {
+  encerrar();
+  encerrada = false;
   cena.base += partida.estado.distancia;
   partida = p;
   depositado = 0;
@@ -135,7 +194,7 @@ function continuar(): void {
 }
 
 const loja = new Loja(el('prateleira'), progresso, (comprou) => {
-  salvar(progresso);
+  guardar();
   mostrarSaldo();
   desenharPersonagens();
   cena.vestir(progresso.personagem, progresso.arma);
@@ -178,7 +237,7 @@ function reviver(): void {
   partida.reviver();
   antes = { x: partida.estado.x, y: 0, d: partida.estado.distancia };
   som.reviver();
-  salvar(progresso);
+  guardar();
   continuar();
 }
 
@@ -193,6 +252,7 @@ function terminar(): void {
   el('fim-distancia').textContent = `${num(e.distancia)} m`;
   el('fim-causa').textContent = recorde ? 'Novo recorde!' : `${CAUSAS[e.causa ?? 'batida']} Seu recorde é ${num(r.distancia)} m.`;
   el('fim-numeros').innerHTML = ([['Inimigos', partida.mortes], ['Bosses', partida.bossesMortos], ['Moedas', partida.moedas]] as const).map(([k, v]) => `<div><dt>${k}</dt><dd>${num(v)}</dd></div>`).join('');
+  encerrar();
   mostrar('fim');
 }
 
@@ -225,7 +285,7 @@ function comando(c: Comando): boolean {
   if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
   if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
-    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else return false;
+    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else if (tela === 'conta' || tela === 'ranking') voltarAoMenu(); else return false;
     return true;
   }
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
@@ -243,7 +303,7 @@ function voar(): void {
   if (progresso.motos < 1) { som.vazio(); anunciar('Sem moto', 'Compre mais na loja'); return; }
   if (!partida.podeVoar) { som.vazio(); return; }
   gastarMoto(progresso);
-  salvar(progresso);
+  guardar();
   partida.decolar(efeitos);
 }
 
@@ -266,7 +326,7 @@ function ajustarTela(): void {
 function escolherPersonagem(id: IdPersonagem): void {
   if (!progresso.personagens[id]) { abrirLoja('personagens'); return; }
   progresso.personagem = id;
-  salvar(progresso);
+  guardar();
   desenharPersonagens();
   cena.vestir(id, progresso.arma);
 }
@@ -288,7 +348,7 @@ function considerar(id: IdPersonagem): void {
 }
 function confirmarEscolha(): void {
   if (tela !== 'escolha' || !escolherPrimeiro(progresso, candidato)) return;
-  salvar(progresso);
+  guardar();
   som.acordar();
   som.carta();
   desenharPersonagens();
@@ -417,7 +477,7 @@ function mostrarOrdem(o: Ordem | null): void {
 let somDoAnuncio = 0;
 /** A música nunca recomeça: só muda de arranjo conforme a cena. */
 function climaDaMusica(): Clima {
-  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
+  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || tela === 'conta' || tela === 'ranking' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
   if (tela !== 'correndo' && tela !== 'abertura') return 'abafada';
   if (partida.estado.voando) return 'ceu';
   return partida.fase === 'horda' ? 'horda' : partida.fase === 'boss' ? 'boss' : 'corrida';
@@ -508,7 +568,7 @@ function quadro(agora: number): void {
   }
 
   const parado = tela === 'pausa' || tela === 'cartas' || tela === 'reviver' || (tela === 'config' && voltarDaConfig === 'pausa');
-  const vitrine = tela === 'menu' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
+  const vitrine = tela === 'menu' || tela === 'conta' || tela === 'ranking' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
   const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
   const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
   cena.desenhar(partida, x, y, d, parado ? 0 : dt, e.vivo && tela === 'correndo', vitrine);
@@ -576,6 +636,11 @@ clicar('fechar-config', fecharConfig);
 todos('[data-config]').forEach((b) => b.addEventListener('click', abrirConfig));
 todos('[data-secao]').forEach((b) => b.addEventListener('click', () => mostrarSecao(b.dataset.secao as Secao)));
 clicar('confirmar-escolha', confirmarEscolha);
+clicar('abrir-conta', abrirConta);
+clicar('fechar-conta', voltarAoMenu);
+clicar('abrir-ranking', () => abrirRanking());
+clicar('fechar-ranking', voltarAoMenu);
+todos('[data-placar]').forEach((b) => b.addEventListener('click', () => abrirRanking(b.dataset.placar as Placar)));
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
 el('personagens').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-personagem]'); if (b) escolherPersonagem(b.dataset.personagem as IdPersonagem); });
 el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<button type="button" data-primeiro="${p.id}">${icone(p.id)}<span><strong>${p.nome}</strong><small>${p.vantagem.nome}</small></span></button>`).join('');
@@ -596,13 +661,17 @@ ajustarTela();
 cena.irParaEsquina();
 if (jaEscolheu(progresso)) { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); } else { considerar('menino'); mostrar('escolha'); }
 cena.renderer.setAnimationLoop(quadro);
+desenharAtalho();
+// Só quem já entrou neste aparelho reconecta sozinho.
+if (comNuvem && temConta()) comNuvem().catch(() => { conta.semConexao = true; });
+window.addEventListener('online', () => { if (comNuvem && temConta()) comNuvem().then(() => (conta.estado === 'dentro' ? conta.enviar() : conta.abrir())).catch(() => {}); });
 
 // Só para os testes automáticos: fica fora da versão publicada.
 if (import.meta.env.MODE === 'teste') {
   const { JogadorRobo } = await import('./sim/jogador-robo');
   Object.assign(window, { __jogo: {
     get tela() { return tela; }, get giro() { return giro; }, get partida() { return partida; }, get anuncios() { return somDoAnuncio; },
-    progresso, registro, ARMAS, renderer: cena.renderer,
+    progresso, conta, ligarNuvem, registro, ARMAS, renderer: cena.renderer,
     desenharLoja, mostrarSaldo, mirar: (x: number, y: number, f: number) => cena.mirar(x, y, f, partida),
     /** Começa uma partida escolhida; o robô joga até `parar` devolver true, num instante. */
     ate(seed: number, parar: (p: Partida) => boolean, pontaria = 0.7, continuarSozinho = true, mapa?: 'saopaulo' | 'neon') {

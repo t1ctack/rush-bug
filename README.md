@@ -6,7 +6,7 @@ O jogo se passa dentro de um videogame antigo que está deixando de existir. A c
 
 > Corra, evolua e sobreviva. Ou você será deletado!
 
-**Situação:** protótipo jogável com o ciclo completo. Inimigos, boss e parte dos sons são provisórios.
+**Situação:** protótipo jogável com o ciclo completo. Nomes dos inimigos e parte dos sons são provisórios.
 
 ## O ciclo
 
@@ -24,6 +24,10 @@ Entre as corridas, as moedas compram motos e corações e melhoram armas, power-
 
 **Luis** carrega 50% mais balas no pente. **Gabi** aguenta duas batidas a mais. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 
+## Contas e ranking
+
+Dá para jogar sem conta, com o progresso salvo no navegador. Quem entra com o Google leva o progresso para qualquer aparelho e aparece nos rankings de distância, inimigos e bosses. Os outros só veem apelido, personagem e recordes. As regras do banco conferem saldo e corridas (veja [docs/decisoes/009-contas.md](docs/decisoes/009-contas.md)).
+
 ## Como rodar
 
 Precisa do Node 22 ou mais novo.
@@ -34,6 +38,8 @@ npm run dev        # abre o jogo em modo de desenvolvimento
 npm test           # testes das regras e o robô que joga a pista
 npm run build      # versão final em dist/
 npm run build:unico  # o jogo inteiro num arquivo HTML só
+npm run regras     # regera as regras do banco a partir da configuração
+npm run test:regras  # testa as regras num Firebase local (precisa de Java 25)
 ```
 
 ## Controles
@@ -61,7 +67,10 @@ src/
   input/    teclado e toque viram as mesmas ações
   ui/       telas, loja e ícones
   audio/    música e efeitos, tudo sintetizado
-  dados/    progresso salvo e compras
+  dados/    progresso salvo, compras e envio para a conta
+  nuvem/    o serviço de contas, atrás de uma interface só
+firebase/   regras do banco, geradas da configuração
+blender/    modelos 3D, por código
 tests/      regras, colisões, compras e o robô
 docs/       decisões do projeto
 ```

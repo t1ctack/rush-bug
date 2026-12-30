@@ -75,6 +75,6 @@ export class Configuracoes {
   }
   private creditos(): string {
     return `<div class="autor"><h3>Rush Bug</h3><p>Um jogo criado por</p><strong>Luis Felipe</strong><a href="https://github.com/t1ctack" target="_blank" rel="noopener">github.com/t1ctack</a></div>
-      <h3>Feito com</h3>${linhas([['three.js', 'mrdoob e colaboradores, licença MIT'], ['Blender', 'modelagem dos personagens e da cidade'], ['Mesh2Motion', 'esqueleto e animações, Scott Petrovic e colaboradores, CC0'], ['Jersey 10', 'fonte do jogo, The Soft Type Project Authors, licença OFL'], ['Lilita One', 'letreiros da cidade, Juan Montoreano, licença OFL']])}`;
+      <h3>Feito com</h3>${linhas([['three.js', 'mrdoob e colaboradores, licença MIT'], ['Blender', 'modelagem dos personagens, dos inimigos e da cidade'], ['Mesh2Motion', 'esqueleto e animações, Scott Petrovic e colaboradores, CC0'], ['Firebase', 'login e ranking, Google, licença Apache 2.0'], ['Jersey 10', 'fonte do jogo, The Soft Type Project Authors, licença OFL'], ['Lilita One', 'letreiros da cidade, Juan Montoreano, licença OFL']])}`;
   }
 }

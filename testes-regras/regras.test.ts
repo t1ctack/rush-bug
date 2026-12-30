@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore/lite';
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore/lite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { patrimonio, type Corrida } from '../src/config/limites';
 import { Conta } from '../src/dados/conta';
@@ -25,8 +25,9 @@ const depois = (c: Cadastro, k: Corrida) => ({
   jogador: { ...c.jogador, progresso: { ...c.jogador.progresso, moedas: c.jogador.progresso.moedas + k.moedas }, creditos: c.jogador.creditos + k.moedas, tempo: c.jogador.tempo + k.duracao, partida: k.id, rev: c.jogador.rev + 1 },
   perfil: { ...c.perfil, partida: k.id, corridas: c.perfil.corridas + 1, totalMortes: c.perfil.totalMortes + k.mortes, distancia: Math.max(c.perfil.distancia, k.distancia), mortes: Math.max(c.perfil.mortes, k.mortes), bosses: Math.max(c.perfil.bosses, k.bosses) },
 });
-const recusa = (p: Promise<unknown>) => expect(p).rejects.toThrow(/permission/i);
+const recusa = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ code: 'permission-denied' });
 
+setLogLevel('silent');
 let ana: Pessoa, bia: Pessoa, anonimo: NuvemFirebase;
 beforeAll(async () => { [ana, bia] = await Promise.all([pessoa('ana'), pessoa('bia')]); anonimo = new NuvemFirebase(config, 'ninguem'); });
 afterAll(async () => { await Promise.all([ana.n.fechar(), bia.n.fechar(), anonimo.fechar()]); });

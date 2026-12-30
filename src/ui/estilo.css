@@ -96,7 +96,7 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 :is([data-tela=menu], [data-tela=escolha])#jogo::after { opacity: 1; } .estreito#jogo::after { background: linear-gradient(#1b1846b3, #1b184600 26%, #1b184600 58%, #1b1846e6 76%); }
 .painel { z-index: 1; } .carteira { z-index: 2 !important; }
 .painel { position: absolute; display: none; }
-[data-tela=menu] .menu:not(.escolha-inicial), [data-tela=escolha] .escolha-inicial, [data-tela=loja] .loja:not(.config), [data-tela=config] .config, [data-tela=pausa] .pausa, [data-tela=cartas] .cartas, [data-tela=reviver] .reviver, [data-tela=fim] .fim { display: flex; flex-direction: column; }
+[data-tela=menu] .menu:not(.escolha-inicial), [data-tela=escolha] .escolha-inicial, [data-tela=loja] .loja:not(.config, .ranking, .conta), [data-tela=config] .config, [data-tela=ranking] .ranking, [data-tela=conta] .conta, [data-tela=pausa] .pausa, [data-tela=cartas] .cartas, [data-tela=reviver] .reviver, [data-tela=fim] .fim { display: flex; flex-direction: column; }
 .carteira { position: absolute; z-index: 1; top: var(--beira); right: var(--beira); display: none; gap: 8px; }
 :is([data-tela=menu], [data-tela=loja], [data-tela=fim]) .carteira { display: flex; }
 
@@ -111,7 +111,7 @@ h1 { font-size: 178px; line-height: .66; text-transform: uppercase; margin: 0 0 
 kbd { min-width: 30px; padding: 3px 8px; border-radius: 4px; background: var(--tinta); font: 600 15px/1.5 system-ui, sans-serif; text-align: center; text-shadow: none; }
 .escolha .ic { font-size: 20px; }
 .preso { color: #cfc9f5; } .preso .ic { font-size: 17px; --luz: var(--tinta); }
-#abrir-config { background: #1b1846cc; }
+.atalhos { display: flex; flex-wrap: wrap; gap: 8px; } .atalhos button { max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #1b1846cc; }
 .escolha-inicial h2 { font-size: 92px; line-height: .78; text-shadow: 0 6px 0 var(--tinta); }
 #primeiros button { min-height: 72px; padding: 8px 18px; text-align: left; } #primeiros button > span { display: grid; line-height: 1.2; } #primeiros strong { font: 400 32px/.9 "Jersey 10", system-ui; } #primeiros small { font-size: 14px; color: #d9d4f7; } #primeiros .ic { font-size: 34px; color: #2a1a16; --luz: #b87a50; }
 
@@ -122,7 +122,7 @@ h2 { font-size: 64px; line-height: 1; } .loja h2 { font-size: 46px; line-height:
 .abas { display: flex; gap: 4px; flex: none; }
 .abas button { flex: 1; min-height: 48px; padding: 0 8px; border: 0; border-bottom: 4px solid #ffffff2b; background: none; font-size: 18px; }
 .abas [aria-pressed=true] { border-color: var(--laranja); background: #ffffff12; }
-#prateleira { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding-bottom: 24px; scrollbar-color: #6a62b8 transparent; }
+.rolagem { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; padding-bottom: 24px; scrollbar-color: #6a62b8 transparent; }
 .explica { padding: 2px 0 6px; max-width: 65ch; }
 article { display: grid; grid-template-columns: auto minmax(0, 1fr) 172px; gap: 6px 18px; align-items: center; padding: 14px 16px; border-radius: 4px; background: var(--fundo); }
 .equipada { box-shadow: inset 0 0 0 2px var(--claro); }
@@ -201,3 +201,21 @@ h3 { font-size: 32px; line-height: .9; }
 
 .estreito #primeiros button { padding: 8px 10px; gap: 8px; } .estreito #primeiros small { font-size: 13px; } .estreito #vidas { height: 36px; font-size: 22px; } .baixo #vidas { height: 34px; font-size: 21px; }
 .estreito .carteira { gap: 6px; } .estreito .carteira .saldo { padding: 0 9px; }
+
+/* Ranking e conta */
+.colocados { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.colocados button { display: grid; grid-template-columns: 2.4em 1.6em minmax(0, 1fr) auto; gap: 14px; align-items: center; width: 100%; min-height: 54px; padding: 4px 16px; border: 0; border-radius: 4px; background: var(--fundo); text-align: left; } .colocados button:hover { background: #302b6d; }
+.colocados .lugar { font: 400 30px/1 "Jersey 10", system-ui; color: #b9b4ea; font-variant-numeric: tabular-nums; } .colocados li:nth-child(-n+3) .lugar { color: var(--ouro); } 
+.colocados .ic { font-size: 30px; color: #2a1a16; --luz: #b87a50; padding: 3px; border-radius: 3px; background: #8d86d9; box-sizing: content-box; width: 24px; height: 24px; }
+.colocados strong { overflow: hidden; text-overflow: ellipsis; font-size: 19px; } .colocados b { font: 400 30px/1 "Jersey 10", system-ui; font-variant-numeric: tabular-nums; }
+.colocados .eu button { background: #3f3a85; } .colocados .eu strong::after { content: "você"; margin-left: 10px; padding: 1px 8px; border-radius: 3px; background: var(--claro); color: #1b1846; font-size: 13px; }
+.ficha { display: flex; flex-wrap: wrap; gap: 6px 28px; padding: 10px 16px 14px; background: #1b1846; } .ficha div { display: grid; } .ficha dt { font-size: 14px; color: #b9b4ea; } .ficha dd { font: 400 28px/1 "Jersey 10", system-ui; font-variant-numeric: tabular-nums; }
+.recado { display: grid; gap: 14px; justify-items: start; max-width: 46ch; padding: 8px 0; } .recado h3 { font-size: 40px; } .recado .principal { font-size: 32px; min-height: 56px; } .recado p { color: #d9d4f7; }
+#classificacao .recado { padding-top: 24px; } .minha { padding: 8px 16px; border-radius: 4px; background: var(--tinta); } .minha b { color: var(--claro); }
+.recado form, .perfil form { display: grid; gap: 8px; width: min(100%, 380px); } .recado label, .perfil label { font-weight: 600; }
+.campo { min-height: 54px; padding: 6px 14px; border: 2px solid #8f87c9; border-radius: 4px; background: #120f2b; font-size: 20px; user-select: text; -webkit-user-select: text; } .campo:focus { border-color: var(--claro); outline: none; }
+p.aviso { font-size: 16px; color: #ffb3c0 !important; } p.aviso.bom { color: #7dffac !important; } .aviso:empty { display: none; } .dica { font-size: 15px; color: #b9b4ea; }
+.perfil { display: grid; gap: 14px; } .perfil .topo { display: flex; gap: 16px; align-items: center; } .perfil .topo .ic { font-size: 56px; color: #2a1a16; --luz: #b87a50; padding: 6px; border-radius: 4px; background: #8d86d9; box-sizing: content-box; } .perfil .topo h3 { font-size: 46px; overflow-wrap: anywhere; } .perfil .ficha { border-radius: 4px; background: var(--fundo); padding: 14px 16px; } .perfil h4 { font: 400 30px/1 "Jersey 10", system-ui; margin-top: 6px; }
+.partidas { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .partidas :is(th, td) { padding: 7px 10px; text-align: right; font-size: 16px; border-bottom: 1px solid #ffffff1f; } .partidas th { color: #b9b4ea; font-weight: 500; font-size: 14px; } .partidas :is(th, td):first-child { text-align: left; padding-left: 0; }
+.perigo { border-color: #ff8a9d; color: #ffb3c0; } .acoes { display: flex; flex-wrap: wrap; gap: 10px; } .segundo:disabled { opacity: .5; cursor: wait; } .principal:disabled { opacity: .6; cursor: wait; }
+.estreito .colocados button { gap: 10px; padding: 4px 10px; } .estreito .partidas .some { display: none; } .estreito .atalhos { flex-wrap: nowrap; gap: 6px; width: 100%; } .estreito .atalhos button { flex: 1 1 auto; min-width: 0; padding: 6px 9px; font-size: 16px; } .baixo .recado { gap: 8px; } .baixo .recado h3 { font-size: 30px; }
