@@ -1,0 +1,14 @@
+Copyright (c) 2026 Luis Felipe (https://github.com/t1ctack). Todos os direitos reservados.
+
+O código, o nome, o visual, os personagens, os modelos 3D, a música e os textos do Rush Bug
+podem ser vistos neste repositório, mas não podem ser copiados, modificados, distribuídos ou
+usados em outros produtos sem autorização por escrito do autor.
+
+Esta reserva NÃO se aplica ao material de terceiros, que segue as próprias licenças:
+
+- three.js: MIT
+- Firebase JS SDK: Apache 2.0
+- Fontes Jersey 10 e Lilita One: SIL Open Font License 1.1
+- Animações e esqueleto do Mesh2Motion: CC0 1.0
+
+Os avisos completos estão em public/licencas.txt, e os créditos, em CREDITOS.md.

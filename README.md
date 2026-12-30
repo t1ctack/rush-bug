@@ -1,12 +1,25 @@
+<a href="https://rushbug-game.web.app"><img src="docs/imagens/capa.webp" width="100%" alt="Rush Bug: Luis e Gabi numa esquina de São Paulo, com o nome do jogo ao lado"></a>
+
 # Rush Bug
 
-Corrida infinita 3D com tiro e elementos de roguelike, feita para o navegador.
+Corrida infinita 3D com tiro e elementos de roguelike, feita para o navegador. O jogo se passa dentro de um videogame antigo que está deixando de existir: a cidade se desfaz atrás do jogador, e parar é ser apagado.
 
-O jogo se passa dentro de um videogame antigo que está deixando de existir. A cidade se desfaz atrás do jogador, e parar é ser apagado.
+**[Jogar agora](https://rushbug-game.web.app)**, no computador ou no celular. Dá para instalar como app.
 
-> Corra, evolua e sobreviva. Ou você será deletado!
+| | |
+|---|---|
+| ![Corrida em São Paulo, embaixo do viaduto](docs/imagens/saopaulo.webp) | ![Luta com o boss, um fliperama gigante](docs/imagens/boss.webp) |
+| ![Voo de moto entre os prédios](docs/imagens/voo.webp) | ![Rampa para uma plataforma, na cidade neon](docs/imagens/plataforma.webp) |
 
-**Situação:** protótipo jogável com o ciclo completo. Nomes dos inimigos e parte dos sons são provisórios.
+## O que tem por baixo
+
+- **Regras separadas do desenho.** A corrida inteira roda sem abrir o navegador, em passos fixos e com sorteio reproduzível.
+- **Sempre dá para escapar.** Nenhum obstáculo ou ataque entra na pista sem o jogo provar que existe uma saída. Um robô joga centenas de corridas nos testes.
+- **Mundo modelado por código.** Personagens, cidade, inimigos e boss nascem de scripts do Blender em Python.
+- **Contas sem servidor próprio.** Regras do banco, geradas dos mesmos preços do jogo, recusam moeda inventada e corrida impossível. Elas são testadas a cada envio.
+- **Entrega automática.** Cada envio que passa nos testes vai para o ar sozinho, sem senha guardada.
+
+As escolhas estão explicadas em [docs/decisoes](docs/decisoes).
 
 ## O ciclo
 
@@ -24,7 +37,7 @@ Entre as corridas, as moedas compram motos e corações e melhoram armas, power-
 
 **Luis** carrega 50% mais balas no pente. **Gabi** aguenta duas batidas a mais. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 
-**Endereço de teste:** https://rushbug-game.web.app. Cada envio ao GitHub que passa nos testes sobe para lá sozinho, com as regras do banco.
+Na primeira vez, um tutorial jogável ensina cada movimento. Dá para refazer nas configurações.
 
 ## Contas e ranking
 
@@ -94,3 +107,7 @@ SEEDS=300 METROS=4000 PARTIDAS=100 npm test
 ## Créditos
 
 Veja [CREDITOS.md](CREDITOS.md).
+
+## Licença
+
+Copyright (c) 2026 Luis Felipe. Todos os direitos reservados: dá para ler o código, mas não copiar nem reutilizar sem autorização (veja [LICENSE](LICENSE)). O material de terceiros segue as próprias licenças, em [CREDITOS.md](CREDITOS.md).
