@@ -78,15 +78,22 @@ export class NuvemFirebase implements Nuvem {
     await traduzir(b.commit());
   }
 
-  async atualizarPerfil(uid: string, perfil: Perfil, antigo?: string): Promise<void> {
-    const b = writeBatch(this.banco), troca = antigo !== undefined && antigo.toLowerCase() !== perfil.apelido.toLowerCase();
-    if (troca) {
-      if ((await getDoc(this.apelido(perfil.apelido))).exists()) throw new ApelidoEmUso();
-      b.set(this.apelido(perfil.apelido), { uid });
+  async renomear(uid: string, perfil: Perfil, antigo: string, pago?: Jogador): Promise<void> {
+    const novo = this.apelido(perfil.apelido), temDono = async () => (await traduzir(getDoc(novo))).data()?.uid !== undefined;
+    const b = writeBatch(this.banco);
+    // Mudar só maiúsculas mantém o mesmo registro.
+    if (antigo.toLowerCase() !== perfil.apelido.toLowerCase()) {
+      if (await temDono()) throw new ApelidoEmUso();
+      b.set(novo, { uid });
       b.delete(this.apelido(antigo));
     }
-    b.update(this.perfil(uid), { apelido: perfil.apelido, personagem: perfil.personagem });
-    await traduzir(b.commit());
+    b.update(this.perfil(uid), { apelido: perfil.apelido });
+    if (pago) { const { progresso, creditos, rev } = pago; b.update(this.jogador(uid), { progresso, creditos, rev, atualizado: serverTimestamp() }); }
+    try { await traduzir(b.commit()); } catch (e) {
+      // Outra pessoa pode ter pego o nome entre a conferência e a gravação.
+      if (e instanceof Recusado && antigo.toLowerCase() !== perfil.apelido.toLowerCase() && await temDono()) throw new ApelidoEmUso();
+      throw e;
+    }
   }
 
   async apagar(uid: string, perfil: Perfil): Promise<void> {

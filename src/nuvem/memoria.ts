@@ -1,4 +1,6 @@
 import { corridaPossivel, LIMITES, patrimonio, type Corrida } from '../config/limites';
+import { ehAdm } from '../config/adm';
+import { PRECO_DO_APELIDO } from '../config/loja';
 import { ApelidoEmUso, Recusado, type Cadastro, type CorridaFeita, type Jogador, type Linha, type Nuvem, type Perfil, type Placar } from './tipos';
 
 /** Servidor de mentira para os testes, com as mesmas recusas das regras de verdade. Fica fora da versão publicada. */
@@ -40,10 +42,13 @@ export class NuvemDeMentira implements Nuvem {
     c.jogador = structuredClone(j);
     this.gravacoes++;
   }
-  async atualizarPerfil(uid: string, p: Perfil): Promise<void> {
+  async renomear(uid: string, p: Perfil, _antigo: string, pago?: Jogador): Promise<void> {
     await this.ir();
+    const c = this.contas.get(uid)!, a = c.jogador;
     if (!this.livre(p.apelido, uid)) throw new ApelidoEmUso();
-    this.contas.get(uid)!.perfil = structuredClone(p);
+    if (pago ? pago.rev !== a.rev + 1 || pago.creditos !== a.creditos - PRECO_DO_APELIDO || patrimonio(pago.progresso) > pago.creditos || pago.progresso.moedas < 0 : !ehAdm(uid)) throw new Recusado('renomear');
+    if (pago) c.jogador = structuredClone(pago);
+    c.perfil = { ...c.perfil, apelido: p.apelido };
   }
   async apagar(uid: string): Promise<void> { await this.ir(); this.contas.delete(uid); this.dentro = null; this.avisar(null); }
   private ordenar(placar: Placar): Linha[] { return [...this.contas].map(([uid, c]) => ({ ...c.perfil, uid })).filter((l) => l[placar] > 0).sort((a, b) => b[placar] - a[placar] || (a.uid < b.uid ? 1 : -1)); }

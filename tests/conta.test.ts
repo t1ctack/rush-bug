@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { patrimonio } from '../src/config/limites';
+import { PRECO_DO_APELIDO } from '../src/config/loja';
 import { Conta, type Deposito } from '../src/dados/conta';
 import { comprarCoracoes, escolherPrimeiro, interpretar, progressoInicial, type Progresso } from '../src/dados/progresso';
+import { ApelidoEmUso, SemMoedas } from '../src/nuvem/tipos';
 import { NuvemDeMentira } from '../src/nuvem/memoria';
 import type { Partida } from '../src/sim/partida';
 
@@ -122,6 +124,28 @@ describe('conta', () => {
     await expect(b.conta.criar('ANA')).rejects.toThrow();
     await b.conta.criar('Bia');
     expect(b.conta.perfil!.apelido).toBe('Bia');
+  });
+
+  it('trocar de apelido cobra uma vez, e só quando dá certo', async () => {
+    const a = await cadastrado(PRECO_DO_APELIDO + 500), c = () => nuvem.contas.get('ana')!;
+    nuvem.contas.set('bia', { ...structuredClone(c()), perfil: { ...c().perfil, apelido: 'Bia' } });
+    await expect(a.conta.renomear('BIA')).rejects.toBeInstanceOf(ApelidoEmUso);
+    nuvem.semConexao = true;
+    await expect(a.conta.renomear('Nova')).rejects.toThrow();
+    nuvem.semConexao = false;
+    expect(a.progresso.moedas).toBe(PRECO_DO_APELIDO + 500);
+    await a.conta.renomear('Ana');
+    expect(a.progresso.moedas).toBe(PRECO_DO_APELIDO + 500);
+    await a.conta.renomear('Nova');
+    expect(a.progresso.moedas).toBe(500);
+    expect(c()).toMatchObject({ perfil: { apelido: 'Nova' }, jogador: { creditos: 500, progresso: { moedas: 500 } } });
+    await expect(a.conta.renomear('Outra')).rejects.toBeInstanceOf(SemMoedas);
+    // Depois da troca, o resto continua subindo.
+    expect(comprarCoracoes(a.progresso, 0)).toBe(true); a.conta.mexeu(); await a.conta.enviar();
+    correr(a, 80); a.conta.terminou(); await a.conta.enviar();
+    expect(a.conta.recusou).toBe(false);
+    expect(c().jogador.progresso.moedas).toBe(280);
+    expect(c().perfil).toMatchObject({ apelido: 'Nova', corridas: 1 });
   });
 
   it('progresso absurdo começa do zero na conta', async () => {

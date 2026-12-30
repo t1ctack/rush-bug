@@ -37,6 +37,14 @@ As regras saem de `firebase/regras.ts`, que lê os mesmos preços e limites do j
 - Jogando em dois aparelhos, vale o que está no servidor, mais as moedas das corridas que ainda não tinham subido.
 - Apelido de 3 a 16 letras sem acento, números ou `_`.
 
+## Apelido
+
+- **Um dono por nome.** `Ana`, `ANA` e `ana` são o mesmo nome. Quem confere é o banco, então não dá para burlar pelo navegador.
+- **Trocar custa 20.000 moedas** (`PRECO_DO_APELIDO`), a compra mais cara do jogo. O primeiro apelido é de graça, e até mudar só maiúsculas é cobrado.
+- **Como cobra.** O preço sai do total que a conta já ganhou. Como o patrimônio não pode passar desse total, as moedas caem na mesma gravação em que o nome muda.
+- **Exceção.** Só a conta do ADM troca sem pagar, e só em modo teste. Nem ela pega o nome de outra pessoa.
+- **O que sobra.** Apagar a conta e criar outra dá um nome novo sem pagar, mas a pessoa perde tudo que tinha.
+
 ## Sem internet
 
 O jogo salva primeiro no aparelho e manda depois. Quem joga sem conta nem chega a baixar o serviço de contas.

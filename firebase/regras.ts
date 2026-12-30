@@ -1,7 +1,8 @@
 import { ARMAS, NIVEL_MAXIMO } from '../src/config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA } from '../src/config/cartas';
 import { CUSTOS, LIMITES, PADRAO_DO_APELIDO } from '../src/config/limites';
-import { CORACOES, MOTOS } from '../src/config/loja';
+import { UID_DO_ADM } from '../src/config/adm';
+import { CORACOES, MOTOS, PRECO_DO_APELIDO } from '../src/config/loja';
 import { NIVEL_MAXIMO_MOTO } from '../src/config/moto';
 import { PERSONAGENS } from '../src/config/personagens';
 
@@ -54,6 +55,8 @@ service cloud.firestore {
           && novo().creditos == antes().creditos + c.moedas && novo().tempo == antes().tempo + c.duracao
           && novo().tempo * 1000 <= request.time.toMillis() - antes().criado.toMillis() + ${LIMITES.segundosDeFolga * 1000};
       }
+      // O preço do apelido sai do que a conta já ganhou, então as moedas têm de cair junto.
+      function pagouApelido() { return novo().partida == antes().partida && novo().tempo == antes().tempo && novo().creditos == antes().creditos - ${PRECO_DO_APELIDO}; }
       function formato() {
         return novo().keys().hasOnly(['progresso', 'creditos', 'tempo', 'partida', 'rev', 'criado', 'atualizado']) && novo().atualizado == request.time
           && progressoValido(novo().progresso) && patrimonio(novo().progresso) <= novo().creditos;
@@ -62,7 +65,7 @@ service cloud.firestore {
       allow get: if eu(uid);
       allow create: if eu(uid) && formato() && novo().creditos <= ${LIMITES.transferenciaMaxima} && novo().tempo == 0 && novo().partida == '' && novo().rev == 1 && novo().criado == request.time
         && existsAfter(/databases/$(db)/documents/perfis/$(uid));
-      allow update: if eu(uid) && formato() && novo().criado == antes().criado && novo().rev == antes().rev + 1 && (semCorrida() || comCorrida());
+      allow update: if eu(uid) && formato() && novo().criado == antes().criado && novo().rev == antes().rev + 1 && (semCorrida() || comCorrida() || pagouApelido());
       allow delete: if eu(uid);
 
       // ---------- Partidas ----------
@@ -93,6 +96,9 @@ service cloud.firestore {
       }
       function recorde(campo, valor) { return novo()[campo] == (valor > antes()[campo] ? valor : antes()[campo]); }
       function mesmosNumeros() { return novo().diff(antes()).affectedKeys().hasOnly(['apelido', 'personagem']); }
+      function mesmoApelido() { return novo().apelido == antes().apelido; }
+      // Trocar custa caro. Só o dono do jogo troca sem pagar.
+      function trocaPaga() { return eu('${UID_DO_ADM}') || doc(['jogadores', uid]).creditos == get(/databases/$(db)/documents/jogadores/$(uid)).data.creditos - ${PRECO_DO_APELIDO}; }
       function daCorrida() {
         let c = getAfter(/databases/$(db)/documents/jogadores/$(uid)/partidas/$(novo().partida)).data;
         return novo().partida != antes().partida && doc(['jogadores', uid]).partida == novo().partida && !exists(/databases/$(db)/documents/jogadores/$(uid)/partidas/$(novo().partida))
@@ -103,7 +109,7 @@ service cloud.firestore {
       allow list: if request.query.limit <= ${LIMITES.posicaoMaxima};
       allow create: if eu(uid) && formatoPublico() && novo().distancia == 0 && novo().mortes == 0 && novo().bosses == 0 && novo().totalMortes == 0 && novo().corridas == 0 && novo().partida == '' && novo().desde == request.time
         && existsAfter(/databases/$(db)/documents/jogadores/$(uid));
-      allow update: if eu(uid) && formatoPublico() && (mesmosNumeros() || daCorrida());
+      allow update: if eu(uid) && formatoPublico() && (mesmoApelido() ? (mesmosNumeros() || daCorrida()) : (mesmosNumeros() && trocaPaga()));
       allow delete: if eu(uid);
     }
 

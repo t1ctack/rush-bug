@@ -24,7 +24,7 @@ export function blocoDeInstalar(): string {
     : ios ? 'No Safari, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Entre na sua conta dentro do app para levar o progresso.'
     : celular ? 'No menu do navegador, toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.'
     : `No celular, abra <b>${SITE}</b> e instale como app.`;
-  return `<div class="instalar"><img src="./icones/192.png" width="64" height="64" alt=""><div><h3>${convite || celular ? 'Instale o Rush Bug' : 'Leve para o celular'}</h3><p>${passos}</p></div>${sozinho && convite ? '<button type="button" class="segundo" data-instalar>Instalar</button>' : ''}</div>`;
+  return `<div class="instalar"><img src="./icones/nome-192.png" width="64" height="64" alt=""><div><h3>${convite || celular ? 'Instale o Rush Bug' : 'Leve para o celular'}</h3><p>${passos}</p></div>${sozinho && convite ? '<button type="button" class="segundo" data-instalar>Instalar</button>' : ''}</div>`;
 }
 
 /** Guarda o jogo no aparelho, para abrir rápido e sem internet. */

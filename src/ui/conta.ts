@@ -1,7 +1,8 @@
 import { apelidoValido, LIMITES } from '../config/limites';
 import { personagemPorId } from '../config/personagens';
+import { PRECO_DO_APELIDO } from '../config/loja';
 import type { Conta } from '../dados/conta';
-import { ApelidoEmUso, Desistiu, JanelaBloqueada, type CorridaFeita, type Nuvem } from '../nuvem/tipos';
+import { ApelidoEmUso, Desistiu, JanelaBloqueada, SemMoedas, type CorridaFeita, type Nuvem } from '../nuvem/tipos';
 import { ehAdm } from '../config/adm';
 import { coroa, icone } from './icones';
 
@@ -45,7 +46,7 @@ export class TelaDaConta {
     let deu = true;
     try { await fn(); } catch (e) {
       deu = false;
-      this.aviso = e instanceof Desistiu ? '' : e instanceof JanelaBloqueada ? 'O navegador bloqueou a janela do Google. Permita janelas pop-up neste site e tente de novo.' : e instanceof ApelidoEmUso ? 'Esse apelido já tem dono. Tente outro.' : falhou;
+      this.aviso = e instanceof Desistiu ? '' : e instanceof JanelaBloqueada ? 'O navegador bloqueou a janela do Google. Permita janelas pop-up neste site e tente de novo.' : e instanceof ApelidoEmUso ? 'Esse apelido já tem dono. Tente outro.' : e instanceof SemMoedas ? this.falta() : falhou;
       this.bom = false;
     }
     this.ocupado = false;
@@ -57,6 +58,7 @@ export class TelaDaConta {
     const c = this.conta;
     if (o === 'entrar') await this.tentar(async () => { await (await this.ligar!()).entrar(); }, 'Não deu para entrar. Confira a conexão e tente de novo.');
     else if (o === 'teste') { if (ehAdm(c.uid)) this.teste.trocar(); this.desenhar(); }
+    else if (o === 'renomear' && !this.gratis() && c.faltaParaRenomear) this.dizer(this.falta());
     else if (o === 'renomear') { this.renomeando = true; this.digitado = c.perfil!.apelido; this.aviso = ''; this.desenhar(); this.alvo.querySelector<HTMLInputElement>('.campo')?.select(); }
     else if (o === 'cancelar') { this.renomeando = false; this.confirmando = null; this.aviso = ''; this.desenhar(); }
     else if (o === 'sair') {
@@ -70,17 +72,22 @@ export class TelaDaConta {
   private async enviarApelido(texto: string): Promise<void> {
     const apelido = texto.trim();
     if (!apelidoValido(apelido)) { this.dizer(`Use de ${LIMITES.apelido.minimo} a ${LIMITES.apelido.maximo} letras sem acento, números ou _.`); this.alvo.querySelector<HTMLInputElement>('.campo')?.focus(); return; }
-    const novo = this.conta.estado === 'sem-apelido';
-    if (await this.tentar(() => (novo ? this.conta.criar(apelido) : this.conta.renomear(apelido)), 'Não deu para salvar. Confira a conexão e tente de novo.')) {
+    const novo = this.conta.estado === 'sem-apelido', gratis = this.gratis();
+    if (!novo && apelido === this.conta.perfil!.apelido) { this.dizer('Esse já é o seu apelido.'); return; }
+    if (await this.tentar(() => (novo ? this.conta.criar(apelido) : this.conta.renomear(apelido, gratis)), 'Não deu para salvar. Confira a conexão e tente de novo.')) {
       this.renomeando = false; this.digitado = '';
-      this.dizer(novo ? 'Conta criada. Seu progresso está salvo.' : 'Apelido trocado.', true);
+      this.dizer(novo ? 'Conta criada. Seu progresso está salvo.' : gratis ? 'Apelido trocado.' : `Apelido trocado por ${n(PRECO_DO_APELIDO)} moedas.`, true);
     }
   }
 
+  /** O ADM, em modo teste, troca sem gastar. */
+  private gratis = () => ehAdm(this.conta.uid) && this.teste.ligado();
+  private falta(): string { const f = this.conta.faltaParaRenomear; return `Trocar de apelido custa ${n(PRECO_DO_APELIDO)} moedas. ${f === 1 ? 'Falta 1' : `Faltam ${n(f)}`}.`; }
+  private preco = () => `<b class="custo">${icone('moeda')}${this.gratis() ? 'grátis' : n(PRECO_DO_APELIDO)}</b>`;
   private recado = () => `<p class="aviso${this.bom ? ' bom' : ''}" role="status">${this.aviso}</p>`;
-  private campo(botao: string, cancela: boolean): string {
+  private campo(botao: string, troca: boolean): string {
     return `<form><label for="apelido">Apelido</label><input class="campo" id="apelido" name="apelido" type="text" maxlength="${LIMITES.apelido.maximo}" autocomplete="off" autocapitalize="off" spellcheck="false" value="${this.digitado.replace(/[^A-Za-z0-9_ ]/g, '')}">
-      <span class="dica">É o nome que aparece no ranking. Letras sem acento, números e _.</span>${this.recado()}<div class="acoes"><button class="principal" type="submit"${this.ocupado ? ' disabled' : ''}>${botao}</button>${cancela ? '<button type="button" class="segundo" data-faz="cancelar">Cancelar</button>' : ''}</div></form>`;
+      <span class="dica">É o nome que aparece no ranking. Letras sem acento, números e _. ${troca ? 'Cada nome tem um dono só.' : `Escolha com calma: trocar depois custa ${n(PRECO_DO_APELIDO)} moedas.`}</span>${this.recado()}<div class="acoes"><button class="principal" type="submit"${this.ocupado ? ' disabled' : ''}>${botao}${troca && !this.ocupado ? this.preco() : ''}</button>${troca ? '<button type="button" class="segundo" data-faz="cancelar">Cancelar</button>' : ''}</div></form>`;
   }
 
   desenhar(): void {
@@ -95,6 +102,8 @@ export class TelaDaConta {
       this.alvo.innerHTML = `<div class="recado"><h3>Escolha seu apelido</h3><p>Moedas, compras e personagens deste aparelho vão para a conta. O ranking conta as corridas feitas a partir de agora.</p>${this.campo(this.ocupado ? 'Salvando' : 'Criar conta', false)}<button type="button" class="segundo" data-faz="sair"${trava}>Usar outra conta Google</button></div>`;
     } else this.alvo.innerHTML = this.dentro(trava);
     if (foco) { const i = this.alvo.querySelector<HTMLInputElement>('.campo'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
+    // No celular deitado, o aviso pode cair fora da tela.
+    if (this.aviso) this.alvo.querySelector('.aviso')?.nextElementSibling?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Só aparece na conta do ADM. */
@@ -109,8 +118,8 @@ export class TelaDaConta {
     const linhas = (this.feitas ?? []).map((f) => `<tr><td>${new Date(f.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</td><td>${n(f.distancia)} m</td><td>${n(f.mortes)}</td><td>${n(f.bosses)}</td><td class="some">${n(f.moedas)}</td><td class="some">${tempo(f.duracao)}</td></tr>`).join('');
     const fim = this.confirmando === 'apagar' ? `<div class="recado"><h3>Apagar a conta?</h3><p>Moedas, personagens, compras, histórico e lugar no ranking somem para sempre. O apelido fica livre para outra pessoa.</p>${this.recado()}<div class="acoes"><button type="button" class="segundo perigo" data-faz="apagar-mesmo"${trava}>${this.ocupado ? 'Apagando' : 'Apagar para sempre'}</button><button type="button" class="segundo" data-faz="cancelar"${trava}>Manter a conta</button></div></div>`
       : this.confirmando === 'sair' ? `<div class="recado"><h3>Sair agora?</h3><p>A última parte do progresso ainda não subiu, por falta de conexão. Saindo agora, ela se perde.</p><div class="acoes"><button type="button" class="segundo perigo" data-faz="sair">Sair mesmo assim</button><button type="button" class="segundo" data-faz="cancelar">Ficar</button></div></div>`
-      : this.renomeando ? this.campo(this.ocupado ? 'Salvando' : 'Salvar', true)
-      : `${this.recado()}<div class="acoes"><button type="button" class="segundo" data-faz="renomear"${trava}>Trocar apelido</button><button type="button" class="segundo" data-faz="sair"${trava}>Sair da conta</button><button type="button" class="segundo perigo" data-faz="apagar"${trava}>Apagar conta</button></div>`;
+      : this.renomeando ? this.campo(this.ocupado ? 'Trocando' : 'Trocar', true)
+      : `${this.recado()}<div class="acoes"><button type="button" class="segundo" data-faz="renomear"${trava}>Trocar apelido${this.preco()}</button><button type="button" class="segundo" data-faz="sair"${trava}>Sair da conta</button><button type="button" class="segundo perigo" data-faz="apagar"${trava}>Apagar conta</button></div>`;
     return `<div class="perfil"><div class="topo">${icone(p.personagem)}<div><h3>${p.apelido}${ehAdm(c.uid) ? coroa() : ''}</h3><p class="dica">${personagemPorId(p.personagem).nome}. ${situacao}</p></div></div>
       ${ficha([['Recorde', `${n(p.distancia)} m`], ['Inimigos numa corrida', n(p.mortes)], ['Bosses numa corrida', n(p.bosses)], ['Inimigos no total', n(p.totalMortes)], ['Corridas', n(p.corridas)]])}
       ${linhas ? `<h4>Últimas corridas</h4><table class="partidas"><thead><tr><th>Dia</th><th>Distância</th><th>Inimigos</th><th>Bosses</th><th class="some">Moedas</th><th class="some">Tempo</th></tr></thead><tbody>${linhas}</tbody></table>` : ''}${ehAdm(c.uid) ? this.modoTeste() : ''}${fim}</div>`;

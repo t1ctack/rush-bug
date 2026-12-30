@@ -1,10 +1,13 @@
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore/lite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { patrimonio, type Corrida } from '../src/config/limites';
+import { UID_DO_ADM } from '../src/config/adm';
+import { PRECO_DO_APELIDO } from '../src/config/loja';
 import { Conta } from '../src/dados/conta';
 import { comprarCoracoes, escolherPrimeiro, progressoInicial } from '../src/dados/progresso';
 import { NuvemFirebase } from '../src/nuvem/firebase';
-import { ApelidoEmUso, Recusado, type Cadastro } from '../src/nuvem/tipos';
+import { ApelidoEmUso, Recusado, SemMoedas, type Cadastro } from '../src/nuvem/tipos';
 
 /** O código de verdade do jogo contra as regras de verdade, num banco descartável. */
 const config = { apiKey: 'demo', authDomain: 'demo', projectId: 'demo-rushbug', appId: 'demo' };
@@ -57,7 +60,7 @@ describe('caminho normal', () => {
 
   it('a classe Conta inteira funciona contra o banco', async () => {
     const carla = await pessoa('carla'), p = progressoInicial(), d = new Map<string, string>();
-    escolherPrimeiro(p, 'menina'); p.moedas = 700;
+    escolherPrimeiro(p, 'menina'); p.moedas = 700 + PRECO_DO_APELIDO;
     const k = new Conta(p, () => {}, () => {}, { ler: (x) => d.get(x) ?? null, gravar: (x, v) => { if (v === null) d.delete(x); else d.set(x, v); } });
     k.ligar(carla.n);
     await expect.poll(() => k.estado, { timeout: 10_000 }).toBe('sem-apelido');
@@ -66,7 +69,10 @@ describe('caminho normal', () => {
     comprarCoracoes(p, 0); k.mexeu();
     await k.enviar(); await k.enviar();
     expect(k.recusou).toBe(false);
-    expect((await carla.n.carregar(carla.uid))!).toMatchObject({ jogador: { progresso: { moedas: 490, coracoes: 11 }, creditos: 790, tempo: 30 }, perfil: { corridas: 3, distancia: 150 } });
+    expect((await carla.n.carregar(carla.uid))!).toMatchObject({ jogador: { progresso: { moedas: 490 + PRECO_DO_APELIDO, coracoes: 11 }, creditos: 790 + PRECO_DO_APELIDO, tempo: 30 }, perfil: { corridas: 3, distancia: 150 } });
+    await k.renomear('Carla2');
+    expect((await carla.n.carregar(carla.uid))!).toMatchObject({ jogador: { progresso: { moedas: 490 }, creditos: 790 }, perfil: { apelido: 'Carla2' } });
+    await expect(k.renomear('Carla3')).rejects.toBeInstanceOf(SemMoedas);
     await k.renomear('Carla2');
     await expect(bia.n.criar(bia.uid, cadastro('carla2'))).rejects.toBeInstanceOf(ApelidoEmUso);
     await k.apagar();
@@ -117,6 +123,41 @@ describe('trapaças', () => {
     // Tomar um apelido que já tem dono
     const lote = writeBatch(b); lote.set(doc(b, 'apelidos', 'ana'), { uid: bia.uid }); lote.update(doc(b, 'perfis', bia.uid), { apelido: 'ana' });
     await recusa(lote.commit());
+  });
+  it('trocar de apelido sem pagar, pagando menos ou no meio de uma corrida', async () => {
+    const eva = await pessoa('eva'), b = eva.n.banco;
+    await eva.n.criar(eva.uid, cadastro('Eva', PRECO_DO_APELIDO + 100));
+    const c = (await eva.n.carregar(eva.uid))!, j = c.jogador;
+    const pagando = (v: number) => ({ ...j, progresso: { ...j.progresso, moedas: j.progresso.moedas - v }, creditos: j.creditos - v, rev: j.rev + 1 });
+    await expect(eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'Eva2' }, 'Eva')).rejects.toBeInstanceOf(Recusado);
+    await expect(eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'EVA' }, 'Eva')).rejects.toBeInstanceOf(Recusado);
+    await expect(eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'Eva2' }, 'Eva', pagando(100))).rejects.toBeInstanceOf(Recusado);
+    // Baixar o crédito e ficar com as moedas
+    await expect(eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'Eva2' }, 'Eva', { ...pagando(PRECO_DO_APELIDO), progresso: j.progresso })).rejects.toBeInstanceOf(Recusado);
+    // Esconder a troca dentro do envio de uma corrida
+    const k = corrida(), d = depois(c, k), lote = writeBatch(b), { id, ...dados } = k, { progresso, creditos, tempo, partida, rev } = d.jogador;
+    lote.update(doc(b, 'jogadores', eva.uid), { progresso, creditos, tempo, partida, rev, atualizado: serverTimestamp() });
+    lote.set(doc(b, 'jogadores', eva.uid, 'partidas', id), { ...dados, quando: serverTimestamp() });
+    lote.set(doc(b, 'apelidos', 'eva2'), { uid: eva.uid }); lote.delete(doc(b, 'apelidos', 'eva'));
+    lote.update(doc(b, 'perfis', eva.uid), { ...d.perfil, apelido: 'Eva2' });
+    await recusa(lote.commit());
+    // Nome de outra pessoa, mesmo pagando
+    await expect(eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'ANA' }, 'Eva', pagando(PRECO_DO_APELIDO))).rejects.toBeInstanceOf(ApelidoEmUso);
+    await eva.n.renomear(eva.uid, { ...c.perfil, apelido: 'Eva2' }, 'Eva', pagando(PRECO_DO_APELIDO));
+    expect((await eva.n.carregar(eva.uid))!).toMatchObject({ perfil: { apelido: 'Eva2' }, jogador: { progresso: { moedas: 100 } } });
+    expect((await getDoc(doc(b, 'apelidos', 'eva'))).exists()).toBe(false);
+    await eva.n.fechar();
+  });
+  it('só a conta do ADM troca de graça, e nem ela pega o nome de outro', async () => {
+    const acesso = { email: 'adm@teste.dev', password: 'so-no-emulador' }, n = new NuvemFirebase(config, 'adm');
+    await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-rushbug/accounts', { method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: UID_DO_ADM, ...acesso }) });
+    await signInWithEmailAndPassword(n.auth, acesso.email, acesso.password);
+    await n.criar(UID_DO_ADM, cadastro('dono'));
+    const c = (await n.carregar(UID_DO_ADM))!;
+    await n.renomear(UID_DO_ADM, { ...c.perfil, apelido: 'dono2' }, 'dono');
+    expect((await n.carregar(UID_DO_ADM))!.perfil.apelido).toBe('dono2');
+    await expect(n.renomear(UID_DO_ADM, { ...c.perfil, apelido: 'Ana' }, 'dono2')).rejects.toBeInstanceOf(ApelidoEmUso);
+    await n.fechar();
   });
   it('transferir uma fortuna ao criar a conta', async () => {
     const duda = await pessoa('duda');

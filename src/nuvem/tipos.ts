@@ -16,6 +16,7 @@ export interface CorridaFeita extends Corrida { quando: number }
 /** O servidor leu e recusou. É diferente de estar sem conexão, quando vale tentar de novo. */
 export class Recusado extends Error {}
 export class ApelidoEmUso extends Error {}
+export class SemMoedas extends Error {}
 /** A pessoa fechou a janela do Google: não é erro. */
 export class Desistiu extends Error {}
 export class JanelaBloqueada extends Error {}
@@ -30,7 +31,8 @@ export interface Nuvem {
   criar(uid: string, c: Cadastro): Promise<void>;
   /** Grava tudo junto, ou nada. */
   gravar(uid: string, jogador: Jogador, comCorrida?: { corrida: Corrida; perfil: Perfil }): Promise<void>;
-  atualizarPerfil(uid: string, perfil: Perfil, apelidoAntigo?: string): Promise<void>;
+  /** Troca o apelido e cobra por ele na mesma gravação. Sem `pago`, é a troca grátis do ADM. */
+  renomear(uid: string, perfil: Perfil, antigo: string, pago?: Jogador): Promise<void>;
   apagar(uid: string, perfil: Perfil): Promise<void>;
   ranking(placar: Placar, depoisDe?: Linha): Promise<{ linhas: Linha[]; temMais: boolean }>;
   /** Quantas pessoas estão na frente deste valor, contando até o limite. */

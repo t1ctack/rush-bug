@@ -1,6 +1,7 @@
 import { corridaPossivel, LIMITES, patrimonio, type Corrida } from '../config/limites';
+import { PRECO_DO_APELIDO } from '../config/loja';
 import type { IdPersonagem } from '../config/personagens';
-import { Recusado, type Cadastro, type Nuvem, type Perfil } from '../nuvem/tipos';
+import { Recusado, SemMoedas, type Cadastro, type Nuvem, type Perfil } from '../nuvem/tipos';
 import type { Partida } from '../sim/partida';
 import { interpretar, jaEscolheu, progressoInicial, type Progresso } from './progresso';
 
@@ -231,11 +232,38 @@ export class Conta {
 
   // ---------- Perfil ----------
 
-  async renomear(apelido: string): Promise<void> {
-    const antigo = this.perfil!.apelido, perfil = { ...this.perfil!, apelido };
-    await this.nuvem!.atualizarPerfil(this.uid!, perfil, antigo);
-    this.perfil = { ...this.perfil!, apelido };
-    this.confirmado = { ...this.confirmado!, perfil: this.perfil };
+  /** Quantas moedas faltam para trocar de apelido. */
+  get faltaParaRenomear(): number { return Math.max(0, PRECO_DO_APELIDO - this.progresso.moedas); }
+  /** Troca o apelido e paga por ele. Ou acontecem as duas coisas, ou nenhuma. */
+  async renomear(apelido: string, gratis = false): Promise<void> {
+    if (apelido === this.perfil!.apelido) return;
+    // As moedas desta sessão precisam estar comprovadas antes de gastar.
+    await this.enviar();
+    const p = this.pend, a = this.confirmado;
+    if (!p || !a || !this.nuvem || p.atual || p.fila.length || p.sujo) throw new Error('ainda há progresso para subir');
+    if (!gratis && this.faltaParaRenomear > 0) throw new SemMoedas();
+    // Ocupa a vez de enviar, para nenhuma compra subir no meio.
+    const troca = this.trocar(p, a, apelido, gratis);
+    this.enviando = troca.then(() => {}, () => {}).finally(() => { this.enviando = null; if (p.sujo || p.fila.length) this.agendar(0); });
+    await troca;
+  }
+  private async trocar(p: Pendencias, a: Cadastro, apelido: string, gratis: boolean): Promise<void> {
+    const custo = gratis ? 0 : PRECO_DO_APELIDO, perfil = { ...a.perfil, apelido };
+    this.progresso.moedas -= custo;
+    const jogador = gratis ? a.jogador : { ...a.jogador, progresso: structuredClone(this.progresso), creditos: a.jogador.creditos - custo, rev: a.jogador.rev + 1 };
+    try { await this.nuvem!.renomear(p.uid, perfil, a.perfil.apelido, gratis ? undefined : jogador); } catch (e) {
+      if (this.pend === p) {
+        this.progresso.moedas += custo;
+        if (e instanceof Recusado) await this.recusado();
+      }
+      throw e;
+    }
+    if (this.pend !== p) return;
+    this.confirmado = { jogador, perfil };
+    this.perfil = perfil;
+    p.rev = jogador.rev;
+    this.guardar();
+    this.anotar();
     this.mudou(false);
   }
   /** Antes de sair, tenta mandar o que falta. Devolve false se ainda há corrida presa no aparelho. */

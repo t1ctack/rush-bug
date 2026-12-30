@@ -8,6 +8,9 @@ export const CORACOES = {
   pacotes: [{ quantos: 1, preco: 300 }, { quantos: 5, preco: 1350 }] as const,
 };
 
+/** Trocar de apelido é a compra mais cara do jogo, para o nome no ranking não ficar mudando. O primeiro é de graça. */
+export const PRECO_DO_APELIDO = 20_000;
+
 /** Cada voo gasta uma. Metade a mais que o coração. */
 export const MOTOS = {
   iniciais: 3,
