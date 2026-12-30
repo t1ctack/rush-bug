@@ -10,6 +10,7 @@ import bpy
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from malha import Malha, cor, misto, material_cor
+import criaturas
 
 # Cada código vira um desenho no shader (src/render/saopaulo.ts).
 LISO, PASTILHA, TIJOLO, ONDA, FACHADA, VIDRO, LUZ, ESPELHO, PEDRA = 1.0, .875, .75, .625, .5, .375, .25, .125, .0
@@ -786,7 +787,7 @@ def obs_rampa():
 LOTES = {'lote_padaria': lote_padaria, 'lote_galeria': lote_galeria, 'lote_empena': lote_empena, 'lote_vidro': lote_vidro, 'lote_sobrado': lote_sobrado, 'lote_obra': lote_obra, 'lote_mercado': lote_mercado}
 PECAS = {**LOTES, 'torre_1': torre('bege', FACHADA, 'creme', True), 'torre_2': torre('gelo2', FACHADA, 'cinza', False), 'torre_3': torre('azul', ESPELHO, 'gelo', True), 'torre_4': torre('salmao', PASTILHA, 'vinho', False),
          'mesa': mesa, 'caramelo': caramelo, 'caixotes': caixotes, 'ipe': ipe, 'ponto': ponto, 'banca': banca, 'barraca': barraca, 'semaforo_sp': semaforo, 'poste': poste, 'fios': lambda: fios(LOTE), 'viaduto': viaduto, 'trem': trem, 'museu': museu, 'trecho': trecho, 'cruzamento': cruzamento, 'horizonte': horizonte,
-         'obs_baixo': obs_baixo, 'obs_alto': obs_alto, 'obs_bloco': obs_bloco, 'obs_plataforma': obs_plataforma, 'obs_roda': obs_roda, 'obs_frente': obs_frente, 'obs_rampa': obs_rampa}
+         'obs_baixo': obs_baixo, 'obs_alto': obs_alto, 'obs_bloco': obs_bloco, 'obs_plataforma': obs_plataforma, 'obs_roda': obs_roda, 'obs_frente': obs_frente, 'obs_rampa': obs_rampa, **criaturas.PECAS}
 SEM_SOMBRA = {'fios', 'cruzamento', 'trecho', 'horizonte', 'torre_1', 'torre_2', 'torre_3', 'torre_4'}
 
 

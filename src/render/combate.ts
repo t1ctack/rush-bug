@@ -3,15 +3,16 @@ import { AJUSTES } from '../config/ajustes';
 import type { Ataque, Partida } from '../sim/partida';
 import { velocidadeEm } from '../sim/velocidade';
 import { CORES } from './cores';
-import { barreira, placaSuspensa } from './obstaculos';
-import { aro, caixa, cilindro, Copias, juntar, limitar, montar } from './pecas';
+import { peca } from './modelos';
+import { aro, caixa, cilindro, Copias, juntar, limitar } from './pecas';
+import { materialCenario } from './saopaulo';
 
 const L = AJUSTES.faixa.largura;
 const cor = (h: number) => new THREE.Color(h);
 /** Mesma regra dos obstáculos: vermelho desvia, amarelo pula, ciano desliza. */
 const COR = { tiro: cor(CORES.desviar), mergulho: cor(CORES.desviar), golpe: cor(CORES.desviar), baixo: cor(CORES.pular), alto: cor(CORES.abaixar), linha: cor(CORES.desviar) };
 const VOO = AJUSTES.voo;
-const auxiliar = new THREE.Color();
+const auxiliar = new THREE.Color(), BRANCO = new THREE.Color(1, 1, 1);
 
 /** Avisos no chão, projéteis, tiros do jogador e moedas. */
 export class Combate {
@@ -19,12 +20,13 @@ export class Combate {
   private readonly marcas: Copias;
   private readonly bolas: Copias;
   private readonly ondas: Copias;
-  private readonly pilares: Copias;
+  private readonly sucata: Copias;
   private readonly tiros: Copias;
   private readonly clarao: Copias;
   private readonly moedas: Copias;
-  private readonly barreiras: Copias[];
-  private readonly placas: Copias[];
+  private readonly teclado: Copias;
+  private readonly letreiro: Copias;
+  private readonly tempo = { value: 0 };
 
   constructor() {
     const luz = (opacity: number) => new THREE.MeshBasicMaterial({ transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -32,22 +34,24 @@ export class Combate {
     this.marcas = new Copias(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), luz(0.55), 40);
     this.bolas = new Copias(new THREE.IcosahedronGeometry(0.32, 1), cheio(), 16);
     this.ondas = new Copias(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, fog: false }), 16);
-    this.pilares = new Copias(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, fog: false }), 40);
     this.tiros = new Copias(new THREE.BoxGeometry(0.11, 0.11, 1.5), new THREE.MeshBasicMaterial({ color: 0xfff3b8, fog: false }), 60);
     this.clarao = new Copias(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 2);
     this.moedas = new Copias(juntar([[cilindro(0.34, 0.34, 0.09, 0, 0, 0, Math.PI / 2, 0, 18), CORES.moeda], [aro(0.31, 0.055), 0xffe79a], [caixa(0.12, 0.3, 0.12), 0xfff2c2]]), new THREE.MeshBasicMaterial({ vertexColors: true }), 170);
-    // O golpe rasteiro e o alto usam a mesma barreira e a mesma placa da pista: a pessoa já sabe o que fazer.
-    const duas = (p: ReturnType<typeof barreira>) => [new Copias(montar(p.corpo), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2450 }), 12), new Copias(montar(p.brilho), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), 12)];
-    this.barreiras = duas(barreira());
-    this.placas = duas(placaSuspensa());
+    // Golpes do boss e do monitor (blender/criaturas.py). A cor e a altura são as mesmas da pista: a pessoa já sabe o que fazer.
+    const objeto = materialCenario({ leve: true, tempo: this.tempo });
+    this.teclado = new Copias(peca('golpe_baixo'), objeto, 12);
+    this.letreiro = new Copias(peca('golpe_alto'), objeto, 12);
+    this.sucata = new Copias(peca('sucata'), objeto, 40);
+    for (const c of [this.teclado, this.letreiro, this.sucata]) { c.malha.castShadow = true; c.malha.setColorAt(0, new THREE.Color(1, 1, 1)); }
     for (const c of this.todas) this.grupo.add(c.malha);
   }
-  private get todas(): Copias[] { return [this.marcas, this.bolas, this.ondas, this.pilares, this.tiros, this.clarao, this.moedas, ...this.barreiras, ...this.placas]; }
+  private get todas(): Copias[] { return [this.marcas, this.bolas, this.ondas, this.sucata, this.tiros, this.clarao, this.moedas, this.teclado, this.letreiro]; }
 
   private velocidade = 14;
 
   atualizar(p: Partida, distancia: number, tempo: number, piso: number): void {
     this.velocidade = velocidadeEm(distancia);
+    this.tempo.value = tempo;
     this.todas.forEach((c) => c.comecar());
     const t = p.estado.tempo;
     for (const a of p.ataques) if (!a.cancelado) this.ataque(a, t, tempo, piso);
@@ -71,8 +75,8 @@ export class Combate {
       // Surge à frente, preso à rua, e chega aos pés do jogador na hora exata.
       const z = -(a.de - t) * this.velocidade, nasce = limitar((t - a.inicio) / 0.18);
       if (z > 5) return;
-      const pecas = a.tipo === 'baixo' ? this.barreiras : this.placas, brilho = 1.15 + 0.5 * Math.sin(tempo * 22);
-      for (let f = -1; f <= 1; f++) pecas.forEach((k, n) => { const id = k.por(f * L, piso + (1 - nasce) * (a.tipo === 'alto' ? 5 : -1), z, 1.16, nasce, 1.3); if (n) k.tingir(id, auxiliar.setScalar(brilho)); });
+      const copias = a.tipo === 'baixo' ? this.teclado : this.letreiro, brilho = 1.15 + 0.35 * Math.sin(tempo * 22);
+      for (let f = -1; f <= 1; f++) copias.tingir(copias.por(f * L, piso + (1 - nasce) * (a.tipo === 'alto' ? 5 : -1), z, 1, nasce, 1.1), auxiliar.setScalar(brilho));
       return;
     }
     const c = COR[a.tipo], y = a.nivel === null ? piso + 0.05 : VOO.altitude + a.nivel * VOO.alturaDoNivel + 0.1;
@@ -109,8 +113,12 @@ export class Combate {
       a.faixas.forEach((sim, i) => {
         if (!sim) return;
         const fx = (i - 1) * L, queda = Math.max(0, 1 - q) ** 1.4 * 15;
-        const some = t > a.de ? limitar(1 - (t - a.de) / 0.4) : 1;
-        for (let n = 0; n < 4; n++) this.pilares.tingir(this.pilares.por(fx, piso + 2.3 + queda + n * 0.2, 1.4 - n * 3.4, L * 0.88 * some, 4.6 + n * 0.4, 1.5 * some), n % 2 ? auxiliar.copy(c).multiplyScalar(0.55) : c);
+        // Cai girando, bate, quica de leve e afunda.
+        const passou = Math.max(0, t - a.de), quica = Math.sin(Math.min(1, passou / 0.18) * Math.PI) * 0.35, afunda = Math.max(0, passou - 0.2) * 9;
+        for (let n = 0; n < 4; n++) {
+          const torto = Math.min(1, queda / 6);
+          this.sucata.tingir(this.sucata.por(fx, piso + 0.78 + queda + n * 0.2 * torto + quica - afunda, 1.4 - n * 3.4, 1, 1, 1, torto * (n % 2 ? 0.9 : -0.7), 0, torto * (n % 2 ? -0.5 : 0.6) + (n % 2 ? 0.06 : -0.05)), BRANCO);
+        }
       });
     }
   }

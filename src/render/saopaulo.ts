@@ -20,7 +20,7 @@ interface Opcoes { casas?: boolean; leve: boolean; tempo?: { value: number } }
 
 /**
  * Luz comum do jogo mais os desenhos de cada superfície, que o canal alfa da cor escolhe: liso, pastilha,
- * tijolo, chapa, fachada de janelas, vidro, aceso, espelhado e pedra da calçada (ver blender/cenario.py).
+ * tijolo, chapa, fachada de janelas, vidro, aceso, espelhado, gosma e pedra da calçada (ver blender/cenario.py).
  */
 export function materialCenario({ casas = false, leve, tempo = { value: 0 } }: Opcoes): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, });
@@ -80,7 +80,8 @@ export function materialCenario({ casas = false, leve, tempo = { value: 0 } }: O
         vec2 g = uv / vec2(1.25, 1.8), c = floor(g), w = fwidth(g); float s = gSorteio(c + 5.), t = clamp(vL.y / 34. + (s - .5) * .34 + .1 * sin(uv.x * .5 + uv.y * .16), 0., 1.);
         tom = mix(vec3(.93, .6, .42), mix(vec3(.36, .5, .62), vec3(.13, .26, .42), smoothstep(.35, 1., t)), smoothstep(.0, .42, t));
         tom *= 1. - .5 * max(linha(g.x, .025), linha(g.y, .02)) * smoothstep(.8, .3, w.x); brilho = .16;
-      } else {
+      } else if (feito > .03) tom = vec3(.01); // gosma: a cor dela entra no fim, já com o brilho molhado
+      else {
         // Calçada de pedra preta e branca, em ziguezague
         vec2 p = uv * vec2(1.05, .72), c = floor(uv * 13.); float faixa = step(.5, fract(p.y + abs(fract(p.x) - .5) * .9)), longe = smoothstep(.2, .7, fwidth(p.y) * 2.4);
         float s = gSorteio(c + 2.); vec3 pedra = mix(vec3(.16, .15, .17), vec3(.72, .67, .6), faixa) * (.84 + .3 * s * (1. - longe));
@@ -93,6 +94,11 @@ export function materialCenario({ casas = false, leve, tempo = { value: 0 } }: O
       diffuseColor.rgb *= tom; diffuseColor.a = 1.;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += tom * brilho * .75; diffuseColor.rgb *= 1. - brilho * .7;')
       .replace('#include <opaque_fragment>', `
+      if (vColor.a > .03 && vColor.a < .06) {
+        vec2 g = vec2(vL.x + vL.z * .6, vL.y - vL.z * .3 + uTempo * .22); vec3 n = normalize(normal); float c = gBolhas(g * 2.2), beira = abs(n.z);
+        n = normalize(n + vec3(c - .5, .5 - c, 0.) * .5);
+        outgoingLight = (gCor(g * 1.6, .008 + beira * .26, c * .8, n.xy * .6, uTempo) + vec3(.6, .55, .95) * (.55 * pow(max(dot(n, normalize(vec3(-.35, .75, .55))), 0.), 30.) + .08 * pow(1. - beira, 3.))) * clamp(vColor.rgb * diffuse, .55, 2.) + max(vColor.rgb * diffuse - 1.2, 0.) * .3;
+      }
       #ifdef CASAS
         if (vDados.y > .02) {
           vec2 g = uv + vDados.x * 40.; float alto = min(1.2, vL.y / 15.);

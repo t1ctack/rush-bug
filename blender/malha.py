@@ -26,6 +26,8 @@ class Malha:
 
     def __init__(self):
         self.v, self.f, self.c, self.w, self.contorno = [], [], [], [], []
+        # Peça que voa mostra a face de baixo; a que fica no chão não precisa dela.
+        self.voa = False
         # De que cada ponto é feito (tecido, pele, olho…) e, no rosto, a altura para onde ele vai ao piscar ou falar.
         self.feito, self.alvo, self.feitos = 0.0, None, []
 
@@ -124,7 +126,7 @@ class Malha:
         faces = (((-X, -Y, -Z), (-X, Y, -Z), (X, Y, -Z), (X, -Y, -Z)), ((-X, -Y, Z), (X, -Y, Z), (X, Y, Z), (-X, Y, Z)), ((-X, -Y, -Z), (X, -Y, -Z), (X, -Y, Z), (-X, -Y, Z)),
                  ((X, -Y, -Z), (X, Y, -Z), (X, Y, Z), (X, -Y, Z)), ((X, Y, -Z), (-X, Y, -Z), (-X, Y, Z), (X, Y, Z)), ((-X, Y, -Z), (-X, -Y, -Z), (-X, -Y, Z), (-X, Y, Z)))
         for i, f in enumerate(faces):
-            if i == 0 and c.z - Z < .02: continue
+            if i == 0 and c.z - Z < .02 and not self.voa: continue
             self.f.append(tuple(self.ponto(p(*q), topo if topo and i == 1 else k, w or {}, mat) for q in f))
 
     def painel(self, c, u, v, larg, alt, k, mat=1.0, nu=1, nv=1):

@@ -23,6 +23,12 @@ if (boneco) for (const m of d.getRoot().listMeshes()) for (const p of m.listPrim
   const a = p.getAttribute('POSITION').getArray();
   for (let i = 0; i < a.length; i++) a[i] = Math.round(a[i] * 8192) / 8192;
 }
+// Tons quase iguais viram o mesmo número: o olho não vê, e o arquivo comprime bem mais.
+else for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) {
+  const c = p.getAttribute('COLOR_0')?.getArray(), n = p.getAttribute('NORMAL')?.getArray();
+  if (c) for (let i = 0; i < c.length; i++) if (i % 4 !== 3) c[i] = Math.min(255, Math.round(c[i] / 5) * 5);
+  if (n) for (let i = 0; i < n.length; i++) n[i] = Math.round(n[i] / 6) * 6;
+}
 const glb = await io.writeBinary(d);
 fs.writeFileSync(para, zlib.gzipSync(glb, { level: 9 }));
 const r = d.getRoot();

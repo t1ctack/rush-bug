@@ -296,7 +296,7 @@ export class Cena {
     this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
     this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
     this.ceuObstaculos.grupo.visible = !menu;
-    this.ceuObstaculos.atualizar(partida.pista.ceu, distancia);
+    this.ceuObstaculos.atualizar(partida.pista.ceu, distancia, this.tempo);
     this.combate.grupo.visible = !menu;
     this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
