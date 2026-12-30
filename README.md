@@ -24,6 +24,8 @@ Entre as corridas, as moedas compram motos e corações e melhoram armas, power-
 
 **Luis** carrega 50% mais balas no pente. **Gabi** aguenta duas batidas a mais. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 
+**Endereço de teste:** https://rushbug-game.web.app. Cada envio ao GitHub que passa nos testes sobe para lá sozinho, com as regras do banco.
+
 ## Contas e ranking
 
 Dá para jogar sem conta, com o progresso salvo no navegador. Quem entra com o Google leva o progresso para qualquer aparelho e aparece nos rankings de distância, inimigos e bosses. Os outros só veem apelido, personagem e recordes. As regras do banco conferem saldo e corridas (veja [docs/decisoes/009-contas.md](docs/decisoes/009-contas.md)).
