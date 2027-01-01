@@ -14,7 +14,8 @@ const AJUDA: readonly (readonly [string, string])[] = [
   ['Atire e recarregue', 'Inimigos derrubados soltam moedas e mantêm o combo. Acabou o pente, a arma esfria antes de voltar.'],
   ['Cada volta tem três partes', 'Obstáculos, horda e boss. Depois do boss você escolhe uma carta. Quem derrota o boss tem mais chance de carta rara.'],
   ['Use a moto de escudo', 'Ela leva a batida no seu lugar, até no boss, e as moedas valem o dobro. Cada uso gasta uma moto, e na loja tem mais.'],
-  ['Pegue o jetpack', 'Ele aparece na pista e leva você por cima de tudo, só com moedas no caminho.'],
+  ['Pegue o jetpack', 'Lá em cima tem muitas moedas, obstáculos e inimigos. Bater derruba você de volta na rua, com 3 segundos sem levar dano.'],
+  ['Passe pelos itens', 'Ímã, munição infinita, câmera lenta e pulso aparecem de vez em quando. O coração perdido é o mais raro.'],
   ['Corações salvam a corrida', 'Um coração continua de onde você parou. Na mesma corrida, o preço dobra a cada vez.'],
   ['Cada um tem uma vantagem', 'Luis carrega mais balas. Gabi aguenta duas batidas a mais. Resgate quem falta na loja, com moedas e corações.'],
 ];

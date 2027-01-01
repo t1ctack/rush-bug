@@ -20,12 +20,12 @@ service cloud.firestore {
         && p.cartas.keys().hasOnly(['tiro-duplo', 'recarga-rapida', 'escudo', 'ima', 'perfurante', 'coracao-extra'])
         && nivel(p.cartas['tiro-duplo'], 1, 5) && nivel(p.cartas['recarga-rapida'], 1, 5) && nivel(p.cartas['escudo'], 1, 5) && nivel(p.cartas['ima'], 1, 5) && nivel(p.cartas['perfurante'], 1, 5) && nivel(p.cartas['coracao-extra'], 1, 5)
         // Contas de antes dos itens não têm este campo: valem nível 1.
-        && p.get('itens', {}).keys().hasOnly(['jetpack']) && nivel(item(p, 'jetpack'), 1, 5)
+        && p.get('itens', {}).keys().hasOnly(['jetpack', 'ima-forte', 'municao', 'lenta', 'pulso']) && nivel(item(p, 'jetpack'), 1, 5) && nivel(item(p, 'ima-forte'), 1, 5) && nivel(item(p, 'municao'), 1, 5) && nivel(item(p, 'lenta'), 1, 5) && nivel(item(p, 'pulso'), 1, 5)
         && p.recorde.keys().hasOnly(['distancia', 'mortes', 'bosses']) && inteiro(p.recorde.distancia, 99999999) && inteiro(p.recorde.mortes, 99999999) && inteiro(p.recorde.bosses, 99999999);
     }
     function item(p, id) { return p.get('itens', {}).get(id, 1); }
     // Quanto vale tudo que a pessoa tem.
-    function itens(p) { let t = {'jetpack': [0, 0, 800, 2800, 7000, 15000]}; return t['jetpack'][item(p, 'jetpack')]; }
+    function itens(p) { let t = {'jetpack': [0, 0, 800, 2800, 7000, 15000], 'ima-forte': [0, 0, 600, 2100, 5300, 11500], 'municao': [0, 0, 600, 2100, 5300, 11500], 'lenta': [0, 0, 600, 2100, 5300, 11500], 'pulso': [0, 0, 800, 2800, 7000, 15000]}; return t['jetpack'][item(p, 'jetpack')] + t['ima-forte'][item(p, 'ima-forte')] + t['municao'][item(p, 'municao')] + t['lenta'][item(p, 'lenta')] + t['pulso'][item(p, 'pulso')]; }
     function gente(p) { return (p.personagens['menino'] == true ? 3000 : 0) + (p.personagens['menina'] == true ? 3000 : 0); }
     function armas(p) { let t = {'pistola': [0, 0, 600, 2100, 5300, 11300], 'rajada': [0, 2800, 3700, 5950, 10750, 19750], 'canhao': [0, 7000, 8200, 11200, 17600, 29600]}; return t['pistola'][p.armas['pistola']] + t['rajada'][p.armas['rajada']] + t['canhao'][p.armas['canhao']]; }
     function cartas(p) { let t = [0, 0, 500, 1700, 4300, 9300]; return t[p.cartas['tiro-duplo']] + t[p.cartas['recarga-rapida']] + t[p.cartas['escudo']] + t[p.cartas['ima']] + t[p.cartas['perfurante']] + t[p.cartas['coracao-extra']]; }
@@ -42,7 +42,7 @@ service cloud.firestore {
       function comCorrida() {
         let c = corridaNova();
         return !exists(/databases/$(db)/documents/jogadores/$(uid)/partidas/$(novo().partida))
-          && novo().creditos == antes().creditos + c.moedas && novo().tempo == antes().tempo + c.duracao
+          && novo().creditos == antes().creditos + c.moedas + c.get('coracoes', 0) * 270 && novo().tempo == antes().tempo + c.duracao
           && novo().tempo * 1000 <= request.time.toMillis() - antes().criado.toMillis() + 60000;
       }
       // O preço do apelido sai do que a conta já ganhou, então as moedas têm de cair junto.
@@ -62,12 +62,14 @@ service cloud.firestore {
 
       match /partidas/{id} {
         function possivel(c) {
-          return c.keys().hasOnly(['personagem', 'distancia', 'duracao', 'mortes', 'bosses', 'bossesFugidos', 'moedas', 'quando']) && c.quando == request.time && c.personagem in ['menino', 'menina']
+          return c.keys().hasOnly(['personagem', 'distancia', 'duracao', 'mortes', 'bosses', 'bossesFugidos', 'moedas', 'coracoes', 'quando']) && c.quando == request.time && c.personagem in ['menino', 'menina']
             && inteiro(c.duracao, 14400) && c.duracao >= 1 && inteiro(c.distancia, 9999999) && inteiro(c.mortes, 9999999) && inteiro(c.bosses, 9999) && inteiro(c.bossesFugidos, 9999) && inteiro(c.moedas, 9999999)
             && c.distancia <= c.duracao * 30 + 50
             && c.mortes <= c.duracao * 1.5 + 10
             && (c.bosses + c.bossesFugidos) * 55 <= c.duracao
-            && c.moedas <= c.distancia * 0.8 + 60;
+            && c.moedas <= c.distancia * 0.8 + 60
+            // Corrida de versão antiga do jogo não tem este campo.
+            && inteiro(c.get('coracoes', 0), 1) && (c.get('coracoes', 0) == 0 || c.distancia >= 2000);
         }
         allow read: if eu(uid);
         // Só entra junto com o progresso e o perfil: ou grava tudo, ou nada.

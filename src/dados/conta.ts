@@ -1,4 +1,4 @@
-import { corridaPossivel, LIMITES, patrimonio, type Corrida } from '../config/limites';
+import { corridaPossivel, ganhoDe, LIMITES, patrimonio, type Corrida } from '../config/limites';
 import { PRECO_DO_APELIDO } from '../config/loja';
 import type { IdPersonagem } from '../config/personagens';
 import { Recusado, SemMoedas, type Cadastro, type Nuvem, type Perfil } from '../nuvem/tipos';
@@ -22,7 +22,7 @@ export const temConta = (d: Deposito = noNavegador) => d.ler(CHAVE) !== null;
 
 const novoId = () => crypto.randomUUID().replaceAll('-', '');
 export function corridaDe(p: Partida, personagem: IdPersonagem, id: string): Corrida {
-  return { id, personagem, distancia: Math.floor(p.estado.distancia), duracao: Math.ceil(p.estado.tempo), mortes: p.mortes, bosses: p.bossesMortos, bossesFugidos: Math.max(0, p.volta - p.bossesMortos), moedas: Math.floor(p.moedas) };
+  return { id, personagem, distancia: Math.floor(p.estado.distancia), duracao: Math.ceil(p.estado.tempo), mortes: p.mortes, bosses: p.bossesMortos, bossesFugidos: Math.max(0, p.volta - p.bossesMortos), moedas: Math.floor(p.moedas), ...(p.coracoes ? { coracoes: p.coracoes } : {}) };
 }
 
 /**
@@ -116,10 +116,10 @@ export class Conta {
     if (this.pend!.sujo || this.pend!.fila.length) await this.enviar();
   }
 
-  /** Jogou em outro aparelho: vale o que está no servidor, mais as moedas das corridas que ainda não subiram. */
+  /** Jogou em outro aparelho: vale o que está no servidor, mais as moedas e os corações das corridas que ainda não subiram. */
   private voltarAoServidor(): void {
-    const c = this.confirmado!, p = this.pend!, novas = [...p.fila, ...(p.atual ? [p.atual] : [])].reduce((s, k) => s + k.moedas, 0);
-    this.trocarProgresso({ ...c.jogador.progresso, moedas: c.jogador.progresso.moedas + novas });
+    const c = this.confirmado!, p = this.pend!, corridas = [...p.fila, ...(p.atual ? [p.atual] : [])], q = c.jogador.progresso;
+    this.trocarProgresso({ ...q, moedas: q.moedas + corridas.reduce((s, k) => s + k.moedas, 0), coracoes: q.coracoes + corridas.reduce((s, k) => s + (k.coracoes ?? 0), 0) });
     p.rev = c.jogador.rev;
     p.sujo = false;
   }
@@ -193,11 +193,11 @@ export class Conta {
       if (!p || !nuvem || !a || this.estado !== 'dentro' || p.atual || (!p.fila.length && !p.sujo)) return;
       const corrida = p.fila[0], ultima = p.fila.length <= 1, uid = p.uid;
       // Com várias corridas na fila, as compras sobem junto da última, quando todas as moedas já foram comprovadas.
-      const progresso = structuredClone(ultima ? this.progresso : { ...a.jogador.progresso, moedas: a.jogador.progresso.moedas + corrida!.moedas });
+      const progresso = structuredClone(ultima ? this.progresso : { ...a.jogador.progresso, moedas: a.jogador.progresso.moedas + corrida!.moedas, coracoes: a.jogador.progresso.coracoes + (corrida!.coracoes ?? 0) });
       const jogador = { ...a.jogador, progresso, rev: a.jogador.rev + 1 };
       let perfil = a.perfil;
       if (corrida) {
-        jogador.creditos += corrida.moedas; jogador.tempo += corrida.duracao; jogador.partida = corrida.id;
+        jogador.creditos += ganhoDe(corrida); jogador.tempo += corrida.duracao; jogador.partida = corrida.id;
         perfil = { ...perfil, personagem: corrida.personagem as IdPersonagem, partida: corrida.id, corridas: perfil.corridas + 1, totalMortes: perfil.totalMortes + corrida.mortes,
           distancia: Math.max(perfil.distancia, corrida.distancia), mortes: Math.max(perfil.mortes, corrida.mortes), bosses: Math.max(perfil.bosses, corrida.bosses) };
       }

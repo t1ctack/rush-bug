@@ -11,6 +11,7 @@ const L = AJUSTES.faixa.largura;
 const cor = (h: number) => new THREE.Color(h);
 /** Mesma regra dos obstáculos: vermelho desvia, amarelo pula, ciano desliza. */
 const COR = { tiro: cor(CORES.desviar), mergulho: cor(CORES.desviar), golpe: cor(CORES.desviar), baixo: cor(CORES.pular), alto: cor(CORES.abaixar) };
+const VOO = AJUSTES.voo;
 const auxiliar = new THREE.Color(), BRANCO = new THREE.Color(1, 1, 1);
 
 /** Avisos no chão, projéteis, tiros do jogador e moedas. */
@@ -76,7 +77,7 @@ export class Combate {
       for (let f = -1; f <= 1; f++) copias.tingir(copias.por(f * L, piso + (1 - nasce) * (a.tipo === 'alto' ? 5 : -1), z, 1, nasce, 1.1), auxiliar.setScalar(brilho));
       return;
     }
-    const c = COR[a.tipo], y = piso + 0.05;
+    const c = COR[a.tipo], y = a.nivel === null ? piso + 0.05 : VOO.altitude + a.nivel * VOO.alturaDoNivel + 0.1;
     const k = limitar((t - a.inicio) / (a.de - a.inicio));
     const pisca = 0.55 + 0.45 * Math.sin(tempo * (14 + k * 26));
 
@@ -99,7 +100,7 @@ export class Combate {
       const f = Math.min(1, q);
       for (let r = 0; r < 4; r++) {
         const g = q - r * 0.05, h = Math.min(1, g);
-        if (g > 0) this.bolas.tingir(this.bolas.por(a.origem.x + (x - a.origem.x) * h, a.origem.y + (y + 1.1 - a.origem.y) * h, -a.origem.z * (1 - g), 1 - r * 0.2, 1 - r * 0.2, 1 - r * 0.2, tempo * 12, 0, 0), r || f < 0 ? c : auxiliar.setRGB(1, 0.85, 0.85));
+        if (g > 0) this.bolas.tingir(this.bolas.por(a.origem.x + (x - a.origem.x) * h, a.origem.y + (y + (a.nivel === null ? 1.1 : 0.55) - a.origem.y) * h, -a.origem.z * (1 - g), 1 - r * 0.2, 1 - r * 0.2, 1 - r * 0.2, tempo * 12, 0, 0), r || f < 0 ? c : auxiliar.setRGB(1, 0.85, 0.85));
       }
     } else if (a.tipo === 'golpe') {
       a.faixas.forEach((sim, i) => {

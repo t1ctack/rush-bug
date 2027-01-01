@@ -41,7 +41,9 @@ Voar não combinava com o resto: tirava a pessoa da corrida e não podia ser usa
 
 ## Jetpack
 
-É o primeiro item que aparece na pista. Voa de 500 a 1.500 metros, conforme o nível, sem inimigos nem obstáculos, só com moedas. O relógio da fase para durante o voo, e a rua está livre no pouso. Na primeira volta sempre vem um.
+Voa de 500 a 1.500 metros, conforme o nível. O relógio da fase para durante o voo, e a rua está livre no pouso.
+
+> A primeira versão não tinha perigo nenhum no céu e ficou fácil demais. Veja a [decisão 012](012-itens-da-pista-e-ceu.md).
 
 Melhorar custa 800, 2.000, 4.200 e 8.000 moedas. Valores provisórios. Contas antigas não têm esse campo no banco e valem nível 1.
 

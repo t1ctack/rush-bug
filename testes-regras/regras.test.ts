@@ -1,7 +1,7 @@
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore/lite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { patrimonio, type Corrida } from '../src/config/limites';
+import { ganhoDe, patrimonio, type Corrida } from '../src/config/limites';
 import { UID_DO_ADM } from '../src/config/adm';
 import { ITENS } from '../src/config/itens';
 import { PRECO_DO_APELIDO } from '../src/config/loja';
@@ -96,12 +96,25 @@ describe('itens da pista', () => {
   });
 });
 
+describe('coração perdido', () => {
+  it('vale o preço dele, e só em corrida longa', async () => {
+    const nina = await pessoa('nina');
+    await nina.n.criar(nina.uid, cadastro('Nina'));
+    const c = (await nina.n.carregar(nina.uid))!, curta = corrida({ distancia: 400, duracao: 20 }), longa = corrida({ distancia: 2100, duracao: 75, coracoes: 1 });
+    const com = (k: Corrida) => { const d = depois(c, k); d.jogador.progresso.coracoes++; d.jogador.creditos += ganhoDe(k) - k.moedas; return nina.n.gravar(nina.uid, d.jogador, { corrida: k, perfil: d.perfil }); };
+    await expect(com(curta)).rejects.toBeInstanceOf(Recusado);
+    await com({ ...longa, moedas: 0 });
+    expect((await nina.n.carregar(nina.uid))!.jogador.progresso.coracoes).toBe(11);
+    await nina.n.fechar();
+  });
+});
+
 describe('trapaças', () => {
   const atual = async () => (await ana.n.carregar(ana.uid))!;
   const mandar = async (k: Corrida, mexe: (d: ReturnType<typeof depois>) => void = () => {}) => { const d = depois(await atual(), k); mexe(d); await ana.n.gravar(ana.uid, d.jogador, { corrida: k, perfil: d.perfil }); };
 
   it('corrida impossível', async () => {
-    for (const o of [{ distancia: 5000 }, { mortes: 500 }, { bosses: 1 }, { moedas: 9000 }, { duracao: 0 }, { duracao: 3000, distancia: 50_000 }, { distancia: 10.5 }, { personagem: 'outro' }]) await expect(mandar(corrida(o))).rejects.toBeInstanceOf(Recusado);
+    for (const o of [{ distancia: 5000 }, { mortes: 500 }, { bosses: 1 }, { moedas: 9000 }, { duracao: 0 }, { duracao: 3000, distancia: 50_000 }, { distancia: 10.5 }, { personagem: 'outro' }, { coracoes: 1 }, { coracoes: 2, distancia: 2500, duracao: 100 }]) await expect(mandar(corrida(o))).rejects.toBeInstanceOf(Recusado);
   });
   it('moeda do nada, saldo negativo e item sem pagar', async () => {
     const c = await atual(), g = (p: object, j: object = {}) => ana.n.gravar(ana.uid, { ...c.jogador, rev: c.jogador.rev + 1, progresso: { ...c.jogador.progresso, ...p }, ...j });

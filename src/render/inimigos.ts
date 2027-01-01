@@ -41,7 +41,7 @@ export class Inimigos {
     this.tempo.value = tempo;
     const todas = [...Object.values(this.tipos).flat(), this.helices, this.fundoVida, this.vida];
     todas.forEach((c) => c.comecar());
-    for (const i of p.inimigos) this.colocar(i, p.estado.tempo, tempo, p.estado.piso);
+    for (const i of p.inimigos) this.colocar(i, p.estado.tempo, tempo, p.estado.voando ? 0 : p.estado.piso);
     todas.forEach((c) => c.terminar());
   }
 

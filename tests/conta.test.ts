@@ -91,6 +91,31 @@ describe('conta', () => {
     expect(nuvem.contas.get('ana')!.jogador.progresso).toMatchObject({ moedas: 750, coracoes: 11 });
   });
 
+  it('coração achado na pista sobe com a corrida, sem gastar o que a pessoa já comprovou', async () => {
+    const a = await cadastrado(0), comCoracao = (metros: number) => ({ ...corrida(100, metros, 120), coracoes: 1 }) as Partida;
+    a.progresso.coracoes = 11; a.progresso.moedas = 100; a.conta.mexeu();
+    a.conta.andamento(comCoracao(2500), 'menino'); a.conta.terminou(); await a.conta.enviar();
+    const c = nuvem.contas.get(a.conta.uid!)!;
+    expect(a.conta.recusou).toBe(false);
+    expect(c.jogador.progresso).toMatchObject({ coracoes: 11, moedas: 100 });
+    expect(c.jogador.creditos).toBe(patrimonio(c.jogador.progresso));
+    // Perto demais para ter achado um: não passa, e o que já estava salvo continua.
+    a.progresso.coracoes = 12; a.conta.mexeu();
+    a.conta.andamento(comCoracao(1500), 'menino'); a.conta.terminou(); await a.conta.enviar();
+    expect(a.conta.recusou).toBe(true);
+    expect(a.progresso.coracoes).toBe(11);
+  });
+
+  it('outro aparelho jogou antes: o coração da corrida que faltava não se perde', async () => {
+    const a = await cadastrado(0), b = aparelho(nuvem);
+    await b.ligar(); await pausa();
+    correr(b, 50); b.conta.terminou(); await b.conta.enviar();
+    a.progresso.coracoes++; a.progresso.moedas += 100;
+    a.conta.andamento({ ...corrida(100, 2500, 120), coracoes: 1 } as Partida, 'menino'); a.conta.terminou();
+    await a.conta.enviar(); await pausa(); await a.conta.enviar();
+    expect(nuvem.contas.get(a.conta.uid!)!.jogador.progresso).toMatchObject({ coracoes: 11, moedas: 150 });
+  });
+
   it('moeda inventada no navegador não passa', async () => {
     const a = await cadastrado(200);
     a.progresso.moedas = 999_999; a.conta.mexeu(); await a.conta.enviar();

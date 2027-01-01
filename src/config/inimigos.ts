@@ -42,6 +42,8 @@ export function dificuldade(volta: number) {
     dupla: 0.55 * longe,
     entreAtaquesDoBoss: entre(1.5, 0.75, 0.45),
     entreInimigos: { obstaculos: entre(8, 3.6, 1.8), horda: entre(1.9, 0.9, 0.5) },
+    /** No céu os obstáculos já ocupam a pessoa: menos gente, com mais pausa. */
+    voo: { entreInimigos: entre(3.4, 2, 1.3), entreAtaques: entre(2, 1.1, 0.7), maximoVivos: Math.min(4, 1 + Math.floor(volta / 2)), aperto: t },
     maximoVivos: { obstaculos: Math.min(6, 1 + Math.floor(volta / 2)), horda: Math.min(11, 3 + volta) },
   };
 }

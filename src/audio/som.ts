@@ -121,6 +121,9 @@ export class Som {
   fase(boss: boolean): void { (boss ? [110, 104, 98, 82] : [262, 330, 392]).forEach((f, i) => this.nota(boss ? 'sawtooth' : 'square', f, f, boss ? 0.32 : 0.12, 0.28, i * (boss ? 0.2 : 0.09))); }
   pegar(): void { this.nota('sawtooth', 70, 210, 0.5, 0.4, 0.1); this.chiado(0.9, 900, 0.6, 0.12); [0.5, 0.62, 0.74, 0.88].forEach((a) => this.nota('sine', 260, 70, 0.14, 0.45, a)); this.nota('sawtooth', 320, 40, 0.6, 0.3, 1.0); }
   decolar(): void { this.nota('sawtooth', 90, 620, 0.7, 0.32); this.chiado(0.7, 5200, 0.4); }
+  /** Uma onda que se abre e leva tudo. */
+  pulso(): void { this.nota('sine', 60, 900, 0.35, 0.5); this.nota('sawtooth', 900, 40, 0.8, 0.3, 0.12); this.chiado(0.9, 6000, 0.6, 0.1); }
+  lento(): void { this.nota('triangle', 760, 120, 0.9, 0.5); this.nota('sine', 380, 60, 1.1, 0.4, 0.05); }
   cair(): void { this.nota('sawtooth', 700, 60, 0.6, 0.35); this.chiado(0.5, 2600, 0.55); }
   semBateria(): void { [440, 330, 220].forEach((f, i) => this.nota('square', f, f, 0.12, 0.25, i * 0.13)); }
   mudarAltura(sobe: boolean): void { this.nota('triangle', sobe ? 300 : 460, sobe ? 460 : 300, 0.12, 0.25); }

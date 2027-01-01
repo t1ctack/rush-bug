@@ -5,8 +5,10 @@ import { JogadorRobo } from '../src/sim/jogador-robo';
 import { ARMAS, NIVEL_MAXIMO } from '../src/config/armas';
 import { dificuldade } from '../src/config/inimigos';
 import { personagemPorId } from '../src/config/personagens';
+import { ITENS, sortearItem, type IdNaPista } from '../src/config/itens';
+import { Aleatorio } from '../src/sim/aleatorio';
 import { Partida, type Efeito, type Equipamento } from '../src/sim/partida';
-import type { Evento } from '../src/sim/corrida';
+import { agir, type Evento } from '../src/sim/corrida';
 
 const niveis = (n = 1) => Object.fromEntries(CARTAS.map((c) => [c.id, n])) as Record<IdCarta, number>;
 const basico: Equipamento = { arma: 'pistola', nivelDaArma: 1, nivelDasCartas: niveis() };
@@ -152,36 +154,61 @@ describe('moto', () => {
 });
 
 describe('jetpack', () => {
-  const voar = (seed: number, nivel = 1) => {
+  const subir = (seed: number, nivel = 1) => {
     const p = new Partida(seed, { ...basico, nivelDosItens: { jetpack: nivel } }), ev: Evento[] = [], ef: Efeito[] = [];
     while (p.estado.distancia < 400) { p.estado.protegido = 1; p.avancar(ev, ef); p.pista.tirarItens(); }
-    const de = p.estado.distancia, fase = p.andamento, moedas = p.moedas;
-    p.decolar(ef); ef.length = 0;
-    while (p.estado.voando) {
-      p.avancar(ev, ef);
-      expect([p.estado.vivo, p.ataques.length]).toEqual([true, 0]);
-    }
-    return { p, ev, ef, metros: p.estado.distancia - de, parou: Math.abs(p.andamento - fase) < 0.02, moedas: p.moedas - moedas, perto: p.pista.moedas.filter((m) => m.y > AJUSTES.voo.altitude).length };
+    const fase = p.andamento;
+    p.estado.protegido = 0; p.decolar(ef); ev.length = ef.length = 0;
+    return { p, ev, ef, fase, de: p.estado.distancia };
   };
 
-  it('voa de 500 a 1.500 metros conforme o nível, sem ataques e com a fase parada', () => {
+  it('voa de 500 a 1.500 metros conforme o nível, com a fase parada, e quem desvia chega ao fim', () => {
     [500, 700, 900, 1200, 1500].forEach((m, i) => {
-      const v = voar(4, i + 1);
-      expect(v.metros).toBeGreaterThanOrEqual(m); expect(v.metros).toBeLessThan(m + 1);
-      expect(v.parou).toBe(true);
-      expect(v.perto / m).toBeGreaterThan(0.15); expect(v.perto / m).toBeLessThan(0.25);
+      for (let seed = 1; seed <= 6; seed++) {
+        const { p, ev, ef, fase, de } = subir(seed, i + 1), robo = new JogadorRobo(0.3);
+        while (p.estado.voando) { robo.jogar(p, ev, ef); p.avancar(ev, ef); }
+        expect(ev, `seed ${seed}`).not.toContain('caiu');
+        expect(robo.semSaida).toBe(0);
+        expect(p.estado.distancia - de).toBeGreaterThanOrEqual(m); expect(p.estado.distancia - de).toBeLessThan(m + 1);
+        expect(Math.abs(p.andamento - fase)).toBeLessThan(0.02);
+      }
     });
   });
 
-  it('o pouso é sempre seguro', () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      const { p, ev, ef } = voar(seed), fim = p.estado.tempo + 2.3;
+  it('quem não desvia cai, não morre e fica alguns segundos sem levar dano', () => {
+    let quedas = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { p, ev, ef } = subir(seed, 5);
+      p.estado.escudos = 1; p.estado.extras = 1;
+      while (p.estado.voando) p.avancar(ev, ef);
+      expect([p.estado.vivo, p.estado.escudos, p.estado.extras]).toEqual([true, 1, 1]);
+      if (!ev.includes('caiu')) continue;
+      quedas++;
+      expect(p.estado.protegido).toBe(AJUSTES.protecao.queda);
+      expect(p.pista.ceu).toEqual([]);
+      const fim = p.estado.tempo + 2.9;
       while (p.estado.tempo < fim) p.avancar(ev, ef);
-      expect([p.estado.vivo, p.estado.noChao], `seed ${seed}`).toEqual([true, true]);
+      expect([p.estado.vivo, p.estado.noChao, p.estado.escudos], `seed ${seed}`).toEqual([true, true, 1]);
     }
+    expect(quedas).toBeGreaterThan(15);
   });
 
-  it('aparece na primeira volta, numa faixa livre', () => {
+  it('no céu sempre sobram pelo menos três casas livres', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { p } = subir(seed, 5);
+      expect(p.pista.ceu.length).toBeGreaterThan(20);
+      for (const o of p.pista.ceu) {
+        const juntos = p.pista.ceu.filter((x) => x.inicio === o.inicio);
+        expect([0, 1, 2].flatMap((f) => [0, 1, 2].filter((n) => !juntos.some((x) => x.faixas[f] && x.niveis[n]))).length).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
+describe('itens da pista', () => {
+  const rodar = (p: Partida, segundos: number, ev: Evento[] = [], ef: Efeito[] = []) => { for (let i = 0; i < segundos * 120; i++) { p.estado.protegido = 1; p.avancar(ev, ef); } return { ev, ef }; };
+
+  it('na primeira volta sempre vem um, numa faixa livre', () => {
     for (let seed = 1; seed <= 60; seed++) {
       const p = new Partida(seed, basico), ev: Evento[] = [], ef: Efeito[] = [];
       let achou = false;
@@ -191,6 +218,88 @@ describe('jetpack', () => {
       }
       expect(achou, `seed ${seed}`).toBe(true);
     }
+  });
+
+  it('são raros, não repetem em seguida, e o coração é o mais raro', () => {
+    const r = new Aleatorio(3), vezes: Record<string, number> = {};
+    let ultimo: IdNaPista | null = null;
+    for (let k = 0; k < 20_000; k++) {
+      const id: IdNaPista = sortearItem(r.proximo(), k % 2 ? 'horda' : 'obstaculos', 5000, ultimo, false);
+      expect(id).not.toBe(ultimo);
+      ultimo = id; vezes[id] = (vezes[id] ?? 0) + 1;
+    }
+    for (const i of ITENS) expect(vezes[i.id]!).toBeGreaterThan(vezes.coracao! * 2);
+    for (let k = 0; k < 2000; k++) {
+      expect(sortearItem(r.proximo(), 'obstaculos', 1999, null, false)).not.toBe('coracao');
+      expect(sortearItem(r.proximo(), 'obstaculos', 9000, null, true)).not.toBe('coracao');
+      expect(['municao', 'lenta', 'pulso']).toContain(sortearItem(r.proximo(), 'boss', 9000, null, false));
+    }
+  });
+
+  it('numa corrida longa, aparece perto de um por quilômetro e meio', { timeout: 60_000 }, () => {
+    let total = 0, metros = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const p = new Partida(seed, basico), robo = new JogadorRobo(0.3), ev: Evento[] = [], ef: Efeito[] = [], vistos = new Set<object>();
+      while (p.estado.vivo && p.estado.distancia < 12_000) { robo.jogar(p, ev, ef); p.avancar(ev, ef); p.pista.itens.forEach((i) => vistos.add(i)); ev.length = ef.length = 0; }
+      total += vistos.size; metros += p.estado.distancia;
+    }
+    expect(metros / total).toBeGreaterThan(1200);
+    expect(metros / total).toBeLessThan(2400);
+  });
+
+  it('munição infinita não gasta balas e zera a espera', () => {
+    const p = new Partida(1, basico), ef: Efeito[] = [];
+    p.balas = 0; p.recarregar(ef);
+    p.usarItem('municao', ef);
+    for (let k = 0; k < 20; k++) { p.atirar(null, { x: 0, y: 0, z: 1 }, ef); rodar(p, 0.2); }
+    expect([p.balas, p.recarga]).toEqual([p.arma.pente, 0]);
+    expect(ef.filter((f) => f.tipo === 'disparo').length).toBeGreaterThan(12);
+    rodar(p, 2);
+    expect(p.ligado.municao).toBe(0);
+  });
+
+  it('ímã forte traz as moedas das três faixas', () => {
+    const p = new Partida(1, basico);
+    p.pista.moedas.length = 0;
+    for (const f of [-1, 1]) for (let s = 5; s < 25; s += 2) p.pista.porMoeda(s, f * AJUSTES.faixa.largura, 0.75);
+    p.usarItem('ima-forte', []);
+    rodar(p, 2.5);
+    expect(p.moedas).toBeGreaterThanOrEqual(20);
+  });
+
+  it('na câmera lenta o mundo anda pela metade, e o pulo não muda', () => {
+    const correr = (lenta: boolean) => {
+      const p = new Partida(1, basico), ev: Evento[] = [];
+      if (lenta) p.usarItem('lenta', []);
+      agir(p.estado, 'pular', p.pista, ev);
+      let pousou = 0;
+      for (let i = 1; i <= 120; i++) { p.estado.protegido = 1; p.avancar(ev, []); if (!pousou && ev.includes('pousou')) pousou = i; }
+      return { metros: p.estado.distancia, pousou };
+    };
+    const a = correr(false), b = correr(true);
+    expect(b.metros / a.metros).toBeCloseTo(AJUSTES.itens.mundoLento, 1);
+    expect(b.pousou).toBe(a.pousou);
+  });
+
+  it('o pulso limpa a tela, cancela os golpes e tira do boss só a parte dele', () => {
+    const p = new Partida(1, basico), ef: Efeito[] = [];
+    p.chamarInimigos(5); rodar(p, 1);
+    p.usarItem('pulso', ef);
+    expect([p.inimigos.length, p.ataques.length]).toEqual([0, 0]);
+    expect(p.mortes).toBeGreaterThanOrEqual(5);
+    for (const arma of ['pistola', 'canhao', 'rajada'] as const) {
+      const q = new Partida(2, { ...basico, arma }), robo = new JogadorRobo(0), ev: Evento[] = [];
+      while (q.fase !== 'boss') { robo.jogar(q, ev, ef); q.avancar(ev, ef); }
+      const b = q.boss!, antes = b.vida;
+      q.usarItem('pulso', ef);
+      expect((antes - b.vida) / b.vidaMaxima).toBeCloseTo(0.12, 5);
+    }
+  });
+
+  it('o coração perdido conta uma vez', () => {
+    const p = new Partida(1, basico);
+    p.usarItem('coracao', []);
+    expect(p.coracoes).toBe(1);
   });
 });
 
@@ -208,7 +317,7 @@ describe('armas', () => {
     for (const arma of ['pistola', 'rajada'] as const) {
       const { p, ev, ef } = comInimigos(arma, 1), i = p.inimigos[0]!;
       i.vida = i.vidaMaxima = 50;
-      const a = { tipo: 'tiro' as const, dono: i.id, inicio: p.estado.tempo, origem: i, de: p.estado.tempo + 1, ate: p.estado.tempo + 1.1, faixas: [true, false, false] as const, y0: 0, y1: 1, cancelado: false };
+      const a = { tipo: 'tiro' as const, dono: i.id, inicio: p.estado.tempo, origem: i, de: p.estado.tempo + 1, ate: p.estado.tempo + 1.1, faixas: [true, false, false] as const, y0: 0, y1: 1, nivel: null, cancelado: false };
       i.ataque = a; p.ataques.push(a);
       p.atirar(i.id, { x: 0, y: 0, z: 1 }, ef);
       for (let k = 0; k < 60; k++) { p.estado.protegido = 1; p.avancar(ev, ef); }
@@ -269,7 +378,7 @@ describe('aviso do que fazer', () => {
   it('manda pular o rasteiro, abaixar no alto e ir para a faixa livre', () => {
     const p = new Partida(1, basico);
     const em = (tipo: 'baixo' | 'alto' | 'golpe', faixas: [boolean, boolean, boolean]) => {
-      p.ataques = [{ tipo, dono: 1, inicio: 0, origem: { x: 0, y: 0, z: 20 }, de: 1, ate: 1.2, faixas, y0: 0, y1: 1, cancelado: false }];
+      p.ataques = [{ tipo, dono: 1, inicio: 0, origem: { x: 0, y: 0, z: 20 }, de: 1, ate: 1.2, faixas, y0: 0, y1: 1, nivel: null, cancelado: false }];
       return p.ordem()?.fazer;
     };
     expect(em('baixo', [true, true, true])).toBe('pule');

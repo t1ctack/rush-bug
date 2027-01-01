@@ -83,6 +83,13 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+/** Prédio que amolece conforme a corrupção. Cada cópia leva em `aDados`: semente, corrupção, fundura e altura. */
+export const materialDePredio = (nevoa: THREE.Color, faixaNevoa: THREE.Vector2, leve: boolean) => new THREE.ShaderMaterial({
+  defines: leve ? { LEVE: 1 } : {},
+  vertexShader: vertice, fragmentShader: fragmento,
+  uniforms: { uTempo: { value: 0 }, uBase: { value: new THREE.Color(CORES.predio) }, uNevoa: { value: nevoa }, uFaixaNevoa: { value: faixaNevoa } },
+});
+
 /** Duas fileiras de prédios de cada lado, encostadas na calçada. */
 export class Cidade {
   readonly grupo = new THREE.Group();
@@ -100,14 +107,7 @@ export class Cidade {
     this.dados = new THREE.InstancedBufferAttribute(new Float32Array(maximo * 4), 4);
     this.dados.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aDados', this.dados);
-    this.material = new THREE.ShaderMaterial({
-      defines: grafico.leve ? { LEVE: 1 } : {},
-      vertexShader: vertice, fragmentShader: fragmento,
-      uniforms: {
-        uTempo: { value: 0 }, uBase: { value: new THREE.Color(CORES.predio) },
-        uNevoa: { value: nevoa }, uFaixaNevoa: { value: faixaNevoa },
-      },
-    });
+    this.material = materialDePredio(nevoa, faixaNevoa, grafico.leve);
     this.predios = new Copias(g, this.material, maximo);
     this.grupo.add(this.predios.malha);
   }

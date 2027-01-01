@@ -3,7 +3,7 @@ import { Pista, type Faixa, type Obstaculo } from './pista';
 import { misturar, progresso, velocidadeEm } from './velocidade';
 
 export type Acao = 'esquerda' | 'direita' | 'pular' | 'abaixar';
-export type Evento = 'trocou' | 'borda' | 'pulou' | 'pousou' | 'deslizou' | 'tropecou' | 'raspou' | 'escudo' | 'renasceu' | 'morreu' | 'subiu' | 'desceu' | 'moto-quebrou';
+export type Evento = 'trocou' | 'borda' | 'pulou' | 'pousou' | 'deslizou' | 'tropecou' | 'raspou' | 'escudo' | 'renasceu' | 'morreu' | 'subiu' | 'desceu' | 'moto-quebrou' | 'caiu';
 export type Causa = 'batida' | 'alcancado' | 'ataque';
 
 /**
@@ -42,9 +42,11 @@ export interface Estado {
   protegido: number;
   /** Em cima da moto: a próxima batida quebra a moto, não a pessoa. */
   moto: boolean;
-  /** No jetpack: a altura vai de 0 a 2 e nada acerta. */
+  /** No jetpack: a altura vai de 0 a 2 e o chão deixa de importar. */
   voando: boolean;
   nivel: number;
+  /** Segundos de câmera lenta que ainda restam. */
+  lento: number;
   /** Cargas do escudo e renascimentos dados por cartas. */
   escudos: number;
   extras: number;
@@ -59,12 +61,15 @@ export const DT = 1 / AJUSTES.passosPorSegundo;
 export function estadoInicial(): Estado {
   return {
     tempo: 0, distancia: 0, faixa: 0, x: 0, y: 0, vy: 0, noChao: true, piso: 0, beirada: 0, deslize: 0, memoriaDoPulo: 0,
-    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, voando: false, nivel: 1, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
+    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, voando: false, nivel: 1, lento: 0, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
   };
 }
 
 /** Metros por segundo agora, na rua ou no céu. */
 export const velocidadeDe = (e: Estado) => (e.voando ? Math.max(AJUSTES.voo.velocidade, velocidadeEm(e.distancia)) : velocidadeEm(e.distancia));
+
+/** Quanto o mundo anda para cada segundo da pessoa. */
+export const ritmoDoMundo = (e: Estado) => (e.lento > 0 ? AJUSTES.itens.mundoLento : 1);
 
 const xDaFaixa = (f: number) => f * AJUSTES.faixa.largura;
 const ALCANCE_LATERAL = AJUSTES.corpo.meiaLargura + AJUSTES.obstaculo.meiaLargura;
@@ -179,25 +184,40 @@ function tropecar(e: Estado, o: Obstaculo, eventos: Evento[]): void {
   eventos.push('tropecou');
 }
 
-/** O jetpack acabou: cai de volta na corrida, protegido. */
-export function descerDoCeu(e: Estado): void {
-  Object.assign(e, { voando: false, noChao: false, vy: 0, deslize: 0, memoriaDoPulo: 0, deslizarAoPousar: false, beirada: 0, tropeco: 0, protegido: AJUSTES.protecao.pouso });
+/** O jetpack acabou ou bateu: a pessoa cai de volta na corrida, protegida. */
+export function descerDoCeu(e: Estado, protegido: number = AJUSTES.protecao.pouso): void {
+  Object.assign(e, { voando: false, noChao: false, vy: 0, deslize: 0, memoriaDoPulo: 0, deslizarAoPousar: false, beirada: 0, tropeco: 0, protegido });
 }
 
-function voar(e: Estado, dt: number): void {
-  const { voo } = AJUSTES;
+function voar(e: Estado, pista: Pista, eventos: Evento[], dt: number, antes: number, perigos: readonly Perigo[]): void {
+  const { voo, faixa, corpo } = AJUSTES;
   const alvo = voo.altitude + e.nivel * voo.alturaDoNivel;
   const passo = (e.y < voo.altitude - 0.5 ? voo.subida : voo.alturaDoNivel / voo.tempoDeNivel) * dt;
   e.y = Math.abs(alvo - e.y) <= passo ? alvo : e.y + Math.sign(alvo - e.y) * passo;
   e.piso = voo.altitude;
   e.noChao = false;
+  // Subindo da rua, ainda não há em que bater.
+  if (e.protegido > 0 || e.y < voo.altitude - 0.5) return;
+
+  const y0 = e.y - voo.altitude, y1 = y0 + voo.corpo;
+  const naFaixa = (faixas: readonly boolean[], alcance: number) => faixas.some((sim, i) => sim && Math.abs(e.x - xDaFaixa(i - 1)) < faixa.largura * alcance);
+  let bateu = perigos.some((p) => !p.cancelado && e.tempo >= p.de && e.tempo <= p.ate && y0 < p.y1 && y1 > p.y0 && naFaixa(p.faixas, p.semFresta ? 0.55 : 0.42));
+  for (const o of pista.ceu) {
+    if (bateu) break;
+    if (o.inicio >= e.distancia + corpo.meiaProfundidade || o.fim <= antes - corpo.meiaProfundidade) continue;
+    bateu = naFaixa(o.faixas, 0.45) && o.niveis.some((sim, n) => sim && y0 < n * voo.alturaDoNivel + voo.corpo + 0.15 && y1 > n * voo.alturaDoNivel - 0.15);
+  }
+  if (bateu) { descerDoCeu(e, AJUSTES.protecao.queda); eventos.push('caiu'); }
 }
 
 export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT, perigos: readonly Perigo[] = []): void {
   if (!e.vivo) return;
   const { faixa, corpo, pulo, obstaculo, perdao } = AJUSTES;
 
-  e.tempo += dt;
+  // Na câmera lenta, o relógio e a rua andam devagar; pulo, troca de faixa e deslize seguem normais.
+  const mundo = dt * ritmoDoMundo(e);
+  e.tempo += mundo;
+  e.lento = Math.max(0, e.lento - dt);
   e.tropeco = Math.max(0, e.tropeco - dt);
   e.protegido = Math.max(0, e.protegido - dt);
   e.memoriaDoPulo = Math.max(0, e.memoriaDoPulo - dt);
@@ -205,14 +225,14 @@ export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT, per
 
   const antes = e.distancia;
   const xAntes = e.x;
-  e.distancia += velocidadeDe(e) * dt;
+  e.distancia += velocidadeDe(e) * mundo;
 
   const alvo = xDaFaixa(e.faixa);
   const maximo = (faixa.largura / faixa.tempoDeTroca) * dt;
   const falta = alvo - e.x;
   e.x = Math.abs(falta) <= maximo ? alvo : e.x + Math.sign(falta) * maximo;
 
-  if (e.voando) { voar(e, dt); return; }
+  if (e.voando) { voar(e, pista, eventos, dt, antes, perigos); return; }
 
   e.piso = pisoEm(e, pista);
   if (e.noChao) {

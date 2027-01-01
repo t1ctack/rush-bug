@@ -9,7 +9,7 @@ Corrida infinita 3D com tiro e elementos de roguelike, feita para o navegador. O
 | | |
 |---|---|
 | ![Corrida em São Paulo, embaixo do viaduto](docs/imagens/saopaulo.webp) | ![Luta com o boss, um fliperama gigante](docs/imagens/boss.webp) |
-| ![Voo de jetpack por cima da rua, com moedas](docs/imagens/voo.webp) | ![Rampa para uma plataforma, na cidade neon](docs/imagens/plataforma.webp) |
+| ![Voo de jetpack entre ônibus flutuantes e outdoors](docs/imagens/voo.webp) | ![Rampa para uma plataforma, na cidade neon](docs/imagens/plataforma.webp) |
 
 ## O que tem por baixo
 
@@ -29,13 +29,15 @@ Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
 2. **Horda:** pista mais livre e muitos inimigos voando e atacando.
 3. **Boss:** derrotar ou sobreviver até ele fugir. Depois, escolher 1 de 3 cartas. Matar o boss aumenta em 75% a chance de sair carta melhor.
 
-A **moto** do estoque serve de escudo em qualquer fase, até no boss: ela quebra no lugar do jogador e deixa 3 segundos de proteção. O **jetpack** aparece na pista e leva por cima de tudo, só com moedas no caminho.
+A **moto** do estoque serve de escudo em qualquer fase, até no boss: ela quebra no lugar do jogador e deixa 3 segundos de proteção. O **jetpack** leva para o céu, com muitas moedas, obstáculos e inimigos: bater lá em cima só derruba.
+
+Outros itens aparecem de vez em quando: ímã forte, munição infinita, câmera lenta, pulso e, bem raramente, um coração.
 
 Cada arma tem uma vantagem e uma desvantagem: a **Pistola** trava inimigos, a **Rajada** destrói bosses e o **Canhão** limpa a horda.
 
 O cenário é sorteado e muda no meio da corrida: um portal de gosma leva de **São Paulo** à **cidade neon** e de volta.
 
-Entre as corridas, as moedas compram motos e corações e melhoram armas, power-ups, o jetpack e a bateria da moto.
+Entre as corridas, as moedas compram motos e corações e melhoram armas, power-ups, os itens da pista e a bateria da moto.
 
 **Luis** carrega 50% mais balas no pente. **Gabi** aguenta duas batidas a mais. Quem não foi escolhido no primeiro acesso fica preso, e o resgate custa moedas e corações.
 

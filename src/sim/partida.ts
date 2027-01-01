@@ -1,18 +1,17 @@
 import { AJUSTES } from '../config/ajustes';
 import { armaNoNivel, type Arma, type IdArma } from '../config/armas';
 import { CARTAS, forcaDa, SORTE, type IdCarta, type Raridade } from '../config/cartas';
-import { forcaDoItem, type IdItem } from '../config/itens';
+import { forcaDoItem, sortearItem, type IdItem, type IdNaPista } from '../config/itens';
 import { duracaoDaMoto, MOEDAS_NA_MOTO } from '../config/moto';
 import { BOSS, dificuldade, INIMIGOS, type TipoInimigo } from '../config/inimigos';
 import { Aleatorio, seedPara } from './aleatorio';
-import { avancar, descerDoCeu, DT, estadoInicial, velocidadeDe, type Estado, type Evento, type Perigo } from './corrida';
+import { avancar, descerDoCeu, DT, estadoInicial, ritmoDoMundo, velocidadeDe, type Estado, type Evento, type Perigo } from './corrida';
 import { Pista, type Modo } from './pista';
 import { procurarSaida } from './saida';
-import { velocidadeEm } from './velocidade';
 
 export type Fase = Modo | 'comemorar' | 'cartas';
 export type TipoAtaque = 'tiro' | 'mergulho' | 'baixo' | 'alto' | 'golpe';
-export type Ordem = { fazer: 'pule' | 'abaixe' | 'esquerda' | 'direita' | 'desvie'; falta: number; aviso: number };
+export type Ordem = { fazer: 'pule' | 'abaixe' | 'esquerda' | 'direita' | 'desvie' | 'suba' | 'desca'; falta: number; aviso: number };
 
 /** z é a distância à frente do jogador. */
 export interface Ponto { x: number; y: number; z: number }
@@ -22,6 +21,8 @@ export interface Ataque extends Perigo {
   dono: number;
   inicio: number;
   origem: Ponto;
+  /** Altura mirada durante um voo; null na rua. */
+  nivel: number | null;
 }
 
 export interface Inimigo extends Ponto {
@@ -31,6 +32,8 @@ export interface Inimigo extends Ponto {
   vidaMaxima: number;
   casa: Ponto;
   nasceu: number;
+  /** Altura da rua dele: zero, ou a do voo. */
+  base: number;
   saindo: boolean;
   ataque: Ataque | null;
   proximo: number;
@@ -59,14 +62,15 @@ export interface Tiro extends Ponto {
   vida: number;
 }
 
-export interface MoedaVoando extends Ponto { t: number; de: Ponto; espera: number }
+export interface MoedaVoando extends Ponto { t: number; de: Ponto; espera: number; vale: number }
 export interface CartaNaMao { id: IdCarta; raridade: Raridade }
 
 export type Efeito =
   | { tipo: 'fase'; fase: Modo }
   | { tipo: 'aviso'; ataque: TipoAtaque }
   | { tipo: 'disparo'; ponto: Ponto }
-  | { tipo: 'decolou' | 'pousou-do-ceu' | 'montou' | 'bateria-acabou' }
+  | { tipo: 'decolou' | 'pousou-do-ceu' | 'montou' | 'bateria-acabou' | 'efeito-acabou' }
+  | { tipo: 'pegou'; item: IdNaPista }
   | { tipo: 'vazio' | 'recarregou' | 'recarregando' | 'moeda' | 'boss-fugiu' }
   | { tipo: 'acerto' | 'morte' | 'boss-morreu' | 'explosao'; ponto: Ponto };
 
@@ -76,7 +80,7 @@ export interface Equipamento {
   nivelDasCartas: Record<IdCarta, number>;
   /** Bateria da moto. Sem informar, vale o nível 1. */
   nivelDaMoto?: number;
-  nivelDosItens?: Record<IdItem, number>;
+  nivelDosItens?: Partial<Record<IdItem, number>>;
   /** O que o personagem traz: balas a mais no pente e batidas que ele aguenta. */
   vantagem?: { pente?: number; vidas?: number };
   /** Tutorial: sem fases, sem ataques e com a pista vazia. Quem conduz é o Treino. */
@@ -138,6 +142,11 @@ export class Partida {
   private readonly rCartas: Aleatorio;
   private readonly rItens: Aleatorio;
   private proximoItem = Infinity;
+  private ultimoItem: IdNaPista | null = null;
+  /** Corações achados na pista. Quem guarda é quem chama. */
+  coracoes = 0;
+  /** Segundos que restam de cada efeito ligado. A câmera lenta mora no estado, porque muda a corrida. */
+  readonly ligado = { 'ima-forte': 0, municao: 0 };
   private proximoId = ID_BOSS + 1;
   private proximoInimigo = 7;
   private proximoAtaque = 0;
@@ -233,7 +242,7 @@ export class Partida {
 
   /** Pente vazio: cooldown inteiro. Antes disso, o tempo é proporcional ao que foi gasto. */
   recarregar(efeitos: Efeito[]): void {
-    if (this.recarga > 0 || this.balas >= this.arma.pente) return;
+    if (this.recarga > 0 || this.balas >= this.arma.pente || this.ligado.municao > 0) return;
     this.recarga = this.recargaTotal = this.tempoDeResfriamento * Math.max(0.4, 1 - this.balas / this.arma.pente);
     efeitos.push({ tipo: 'recarregando' });
   }
@@ -243,7 +252,7 @@ export class Partida {
     const e = this.estado;
     if (!e.vivo || this.fase === 'cartas' || this.esfria > 0) return false;
     if (this.recarga > 0 || this.balas <= 0) { efeitos.push({ tipo: 'vazio' }); return false; }
-    this.balas--;
+    if (this.ligado.municao <= 0) this.balas--;
     this.esfria = this.arma.intervalo;
     this.ultimoDisparo = e.tempo;
     const de = { x: e.x + 0.3, y: e.y + (e.deslize > 0 ? 0.6 : 1.3), z: 0.6 };
@@ -334,13 +343,14 @@ export class Partida {
     this.fracao = comBonus - inteiras;
     for (let k = 0; k < inteiras; k++) {
       const p = { x: de.x + (this.r.proximo() - 0.5) * 2.4, y: de.y + (this.r.proximo() - 0.5) * 2, z: de.z + (this.r.proximo() - 0.5) * 2 };
-      this.moedasVoando.push({ ...p, de: p, t: 0, espera: 0.15 + k * Math.min(0.05, 1.2 / inteiras) });
+      this.moedasVoando.push({ ...p, de: p, vale: 1, t: 0, espera: 0.15 + k * Math.min(0.05, 1.2 / inteiras) });
     }
   }
 
   private pegarMoedas(dt: number, efeitos: Efeito[]): void {
     const e = this.estado, lista = this.pista.moedas;
-    const ima = this.forca('ima');
+    const ima = Math.max(this.forca('ima'), this.ligado['ima-forte'] > 0 ? AJUSTES.itens.alcanceDoIma : 0);
+    const vale = e.moto && !e.voando ? MOEDAS_NA_MOTO : 1;
     while (this.indiceMoeda < lista.length && lista[this.indiceMoeda]!.s < e.distancia - 2) this.indiceMoeda++;
     for (let i = this.indiceMoeda; i < lista.length; i++) {
       const m = lista[i]!;
@@ -348,8 +358,8 @@ export class Partida {
       if (z > Math.max(1, ima)) break;
       if (m.pega) continue;
       const dx = m.x - e.x, dy = m.y - (e.y + 0.8);
-      if (Math.abs(z) < 0.8 && Math.abs(dx) < 0.95 && Math.abs(dy) < 1.15) { m.pega = true; this.moedas += e.moto ? MOEDAS_NA_MOTO : 1; efeitos.push({ tipo: 'moeda' }); }
-      else if (ima > 0 && z > -1 && Math.hypot(dx, dy, z) < ima) { m.pega = true; const p = { x: m.x, y: m.y, z }; this.moedasVoando.push({ ...p, de: p, t: 0, espera: 0 }); }
+      if (Math.abs(z) < 0.8 && Math.abs(dx) < 0.95 && Math.abs(dy) < 1.15) { m.pega = true; this.moedas += vale; efeitos.push({ tipo: 'moeda' }); }
+      else if (ima > 0 && z > -1 && Math.hypot(dx, dy, z) < ima) { m.pega = true; const p = { x: m.x, y: m.y, z }; this.moedasVoando.push({ ...p, de: p, vale, t: 0, espera: 0 }); }
     }
     for (const m of this.moedasVoando) {
       if (m.espera > 0) { m.espera -= dt; continue; }
@@ -358,7 +368,7 @@ export class Partida {
       m.x = m.de.x + (e.x - m.de.x) * k;
       m.y = m.de.y + (e.y + 0.9 - m.de.y) * k + Math.sin(t * Math.PI) * 0.8;
       m.z = m.de.z * (1 - k);
-      if (m.t >= 1) { this.moedas++; efeitos.push({ tipo: 'moeda' }); }
+      if (m.t >= 1) { this.moedas += m.vale; efeitos.push({ tipo: 'moeda' }); }
     }
     this.moedasVoando = this.moedasVoando.filter((m) => m.t < 1);
   }
@@ -393,21 +403,65 @@ export class Partida {
 
   // ---------- Itens da pista ----------
 
-  private sortearItem(fase: 'obstaculos' | 'horda'): void {
+  private sortearItem(fase: Modo): void {
     if (this.equipamento.treino) return;
     const sai = this.rItens.proximo() < (this.volta === 0 && fase === 'obstaculos' ? 1 : AJUSTES.itens.chance[fase]);
-    this.proximoItem = sai ? this.estado.tempo + this.rItens.entre(2, AJUSTES.fases[fase] * 0.55) : Infinity;
+    this.proximoItem = sai ? this.estado.tempo + this.rItens.entre(2, AJUSTES.fases[fase] * 0.5) : Infinity;
   }
 
   private pegarItens(efeitos: Efeito[]): void {
     const e = this.estado, lista = this.pista.itens;
-    if (this.estado.tempo >= this.proximoItem && !e.voando) { this.proximoItem = Infinity; this.pista.pedirItem('jetpack'); }
+    if (e.tempo >= this.proximoItem && !e.voando && this.fase !== 'comemorar' && this.fase !== 'cartas') {
+      this.proximoItem = Infinity;
+      this.ultimoItem = sortearItem(this.rItens.proximo(), this.fase, e.distancia, this.ultimoItem, this.teveCoracao);
+      this.teveCoracao ||= this.ultimoItem === 'coracao';
+      this.pista.pedirItem(this.ultimoItem);
+    }
     while (lista.length && lista[0]!.s < e.distancia - 3) lista.shift();
     if (e.voando || e.y > 1.9) return;
     const i = lista.find((x) => !x.pego && Math.abs(x.s - e.distancia) < 0.9 && Math.abs(e.x - x.faixa * AJUSTES.faixa.largura) < 1.1);
     if (!i) return;
     i.pego = true;
-    this.decolar(efeitos);
+    this.usarItem(i.id, efeitos);
+  }
+  private teveCoracao = false;
+
+  /** O que cada item faz. Pegar de novo enquanto dura só volta o relógio ao começo. */
+  usarItem(id: IdNaPista, efeitos: Efeito[]): void {
+    const e = this.estado;
+    efeitos.push({ tipo: 'pegou', item: id });
+    if (id === 'coracao') { this.coracoes++; return; }
+    if (id === 'jetpack') { this.decolar(efeitos); return; }
+    const forca = forcaDoItem(id, this.equipamento.nivelDosItens?.[id] ?? 1);
+    if (id === 'lenta') e.lento = forca;
+    else if (id === 'pulso') this.soltarPulso(forca / 100, efeitos);
+    else {
+      this.ligado[id] = forca;
+      if (id === 'municao') { this.recarga = 0; this.balas = this.arma.pente; }
+    }
+  }
+  /** De 0 a 1, para a barra de tempo de cada efeito ligado. */
+  restoDoEfeito(id: 'ima-forte' | 'municao' | 'lenta'): number {
+    return (id === 'lenta' ? this.estado.lento : this.ligado[id]) / forcaDoItem(id, this.equipamento.nivelDosItens?.[id] ?? 1);
+  }
+
+  private soltarPulso(noBoss: number, efeitos: Efeito[]): void {
+    for (const a of this.ataques) a.cancelado = true;
+    this.ataques = [];
+    for (const i of [...this.inimigos]) if (!i.saindo) { i.ataque = null; this.ferir(i.id, Infinity, i, efeitos); }
+    const b = this.boss;
+    if (!b || b.saindo) return;
+    b.proximo = Math.max(b.proximo, this.estado.tempo + 1);
+    this.ferir(ID_BOSS, (b.vidaMaxima * noBoss) / (this.arma.contraBoss * (1 + this.forca('perfurante') * 0.15)), b, efeitos);
+  }
+
+  private gastarEfeitos(antes: number, efeitos: Efeito[]): void {
+    for (const id of ['ima-forte', 'municao'] as const) {
+      if (this.ligado[id] <= 0) continue;
+      this.ligado[id] = Math.max(0, this.ligado[id] - DT);
+      if (this.ligado[id] === 0) efeitos.push({ tipo: 'efeito-acabou' });
+    }
+    if (antes > 0 && this.estado.lento === 0) efeitos.push({ tipo: 'efeito-acabou' });
   }
 
   /** Jetpack: sobe, e o relógio da fase para até o pouso. */
@@ -416,26 +470,37 @@ export class Partida {
     Object.assign(e, { voando: true, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0 });
     this.inicioDoVoo = e.distancia;
     this.fimDoVoo = e.distancia + forcaDoItem('jetpack', this.equipamento.nivelDosItens?.jetpack ?? 1);
+    this.trocarDeAltura();
+    this.proximoInimigo = 2.2;
+    this.proximoAtaque = e.tempo + 3;
+    this.pista.criarCeu(e.distancia + velocidadeDe(e) * 1.1, this.fimDoVoo, dificuldade(this.volta).voo.aperto, this.equipamento.treino);
+    efeitos.push({ tipo: 'decolou' });
+  }
+  /** Da rua para o céu e de volta: quem ficou na outra altura vai embora. */
+  private trocarDeAltura(): void {
     for (const a of this.ataques) a.cancelado = true;
     this.ataques = [];
     for (const i of this.inimigos) { i.ataque = null; i.saindo = true; }
-    this.pista.criarCeu(e.distancia + velocidadeDe(e) * 1.1, this.fimDoVoo);
-    efeitos.push({ tipo: 'decolou' });
+    // Quem já estava mergulhando some.
+    this.inimigos = this.inimigos.filter((i) => i.z > 8);
   }
   /** De 1, no começo do voo, a 0. */
   get restoDoVoo(): number { return this.estado.voando ? Math.max(0, (this.fimDoVoo - this.estado.distancia) / (this.fimDoVoo - this.inicioDoVoo)) : 0; }
   /** Encerra o voo no próximo passo. */
   descer(): void { this.fimDoVoo = this.estado.distancia; }
 
-  private cuidarDoVoo(efeitos: Efeito[]): void {
+  private cuidarDoVoo(voava: boolean, efeitos: Efeito[]): void {
     const e = this.estado;
-    if (!e.voando) return;
-    this.inicioDaFase += DT;
-    if (e.distancia < this.fimDoVoo) return;
-    descerDoCeu(e);
+    if (!voava && !e.voando) return;
+    this.inicioDaFase += DT * ritmoDoMundo(e);
+    const caiu = voava && !e.voando;
+    if (!caiu && e.distancia < this.fimDoVoo) return;
+    if (!caiu) { descerDoCeu(e); efeitos.push({ tipo: 'pousou-do-ceu' }); }
+    this.trocarDeAltura();
+    this.pista.ceu = [];
+    this.proximoInimigo = 1.5;
     this.pista.limpar(e.distancia - 5, e.distancia + AJUSTES.reviver.limparAteMetros);
     e.indice = 0;
-    efeitos.push({ tipo: 'pousou-do-ceu' });
   }
 
   // ---------- O que fazer agora ----------
@@ -443,32 +508,36 @@ export class Partida {
   /** O próximo golpe que vai acertar o jogador se ele não fizer nada, e como escapar. */
   ordem(): Ordem | null {
     const e = this.estado, t = e.tempo;
-    const a = this.ataques.filter((x) => !x.cancelado && t < x.ate && x.faixas[e.faixa + 1]).sort((p, q) => p.de - q.de)[0];
+    const a = this.ataques.filter((x) => !x.cancelado && t < x.ate && x.faixas[e.faixa + 1] && (x.nivel === null || x.nivel === e.nivel)).sort((p, q) => p.de - q.de)[0];
     if (!a || e.protegido > 0.6) return null;
     const base = { falta: Math.max(0, a.de - t), aviso: a.de - a.inicio };
     if (a.tipo === 'baixo') return { fazer: 'pule', ...base };
     if (a.tipo === 'alto') return { fazer: 'abaixe', ...base };
-    const alcance = velocidadeEm(e.distancia) * (base.falta + 0.3);
-    const serve = (f: number) => f >= -1 && f <= 1 && !a.faixas[f + 1] && !this.pista.obstaculos.some((o) => o.faixa === f && o.tipo !== 'rampa' && o.fim > e.distancia && o.inicio < e.distancia + alcance);
+    const alcance = velocidadeDe(e) * (base.falta + 0.3);
+    /** No céu, a casa está livre de obstáculos até o golpe passar? */
+    const limpa = (f: number, n: number) => !this.pista.ceu.some((o) => o.faixas[f + 1] && o.niveis[n] && o.fim > e.distancia && o.inicio < e.distancia + alcance);
+    const serve = (f: number) => f >= -1 && f <= 1 && !a.faixas[f + 1] && (e.voando ? limpa(f, e.nivel) : !this.pista.obstaculos.some((o) => o.faixa === f && o.tipo !== 'rampa' && o.fim > e.distancia && o.inicio < e.distancia + alcance));
     // Se o lado vizinho também será atingido, vale o caminho até a faixa livre.
     const esquerda = serve(e.faixa - 1) || (e.faixa === 1 && a.faixas[1]! && serve(-1)), direita = serve(e.faixa + 1) || (e.faixa === -1 && a.faixas[1]! && serve(1));
+    if (e.voando && !esquerda && !direita) return { fazer: e.nivel < 2 && (e.nivel === 0 || limpa(e.faixa, 2)) ? 'suba' : 'desca', ...base };
     return { fazer: esquerda === direita ? 'desvie' : esquerda ? 'esquerda' : 'direita', ...base };
   }
 
   // ---------- Inimigos e ataques ----------
 
   private nascer(): void {
-    const ocupadas = this.inimigos.map((i) => i.casa);
-    const casa = this.r.embaralhar(CASAS.filter((c) => !ocupadas.includes(c)))[0];
-    if (!casa) return;
+    const base = this.estado.voando ? AJUSTES.voo.altitude - 0.6 : 0, { inimigos } = this;
+    const livre = this.r.embaralhar(CASAS.filter((c) => !inimigos.some((i) => i.base === base && i.casa.x === c.x && i.casa.z === c.z)))[0];
+    if (!livre) return;
+    const casa = { ...livre, y: livre.y + base };
     const t = this.estado.tempo;
     // O jogador conhece um tipo por vez.
     const n = this.volta * 10 + this.mortes + this.proximoId;
-    const tipos: TipoInimigo[] = this.volta === 0 && this.fase === 'obstaculos' ? ['drone'] : n < 6 ? ['drone', 'cursor'] : ['drone', 'cursor', 'monitor'];
+    const tipos: TipoInimigo[] = this.volta === 0 && this.fase === 'obstaculos' ? ['drone'] : n < 6 || this.estado.voando ? ['drone', 'cursor'] : ['drone', 'cursor', 'monitor'];
     const tipo = this.r.escolher(tipos);
     const vida = INIMIGOS[tipo].vida * dificuldade(this.volta).vida;
     const lado = casa.x === 0 ? (this.r.proximo() < 0.5 ? -1 : 1) : Math.sign(casa.x);
-    this.inimigos.push({ id: this.proximoId++, tipo, vida, vidaMaxima: vida, casa, x: lado * 13, y: casa.y + 5, z: casa.z + 14, nasceu: t, saindo: false, ataque: null, proximo: t + 1.5 + this.r.proximo() * 1.2, ferido: -9, tonto: -9 });
+    this.inimigos.push({ id: this.proximoId++, tipo, vida, vidaMaxima: vida, casa, x: lado * 13, y: casa.y + 5, z: casa.z + 14, nasceu: t, base, saindo: false, ataque: null, proximo: t + 1.5 + this.r.proximo() * 1.2, ferido: -9, tonto: -9 });
   }
 
   /** Traz alguns drones de uma vez, para treinar a mira. */
@@ -490,33 +559,35 @@ export class Partida {
     return true;
   }
 
-  private criarAtaque(tipo: TipoAtaque, dono: number, origem: Ponto, quando: number, faixas: readonly [boolean, boolean, boolean]): Ataque {
+  private criarAtaque(tipo: TipoAtaque, dono: number, origem: Ponto, quando: number, faixas: readonly [boolean, boolean, boolean], nivel: number | null = null): Ataque {
     const alturas: Record<TipoAtaque, [number, number, number]> = { tiro: [0.85, 1.7, 0.08], mergulho: [0, 2.3, 0.14], golpe: [0, 4, 0.22], baixo: [0, 0.55, 0.12], alto: [1.05, 4, 0.16] };
-    const [y0, y1, dura] = alturas[tipo];
-    return { tipo, dono, inicio: this.estado.tempo, origem: { x: origem.x, y: origem.y, z: origem.z }, de: quando, ate: quando + dura, faixas, y0, y1, cancelado: false };
+    let [y0, y1, dura] = alturas[tipo];
+    if (nivel !== null) { y0 = nivel * AJUSTES.voo.alturaDoNivel - 0.1; y1 = y0 + AJUSTES.voo.corpo + 0.2; }
+    return { tipo, dono, inicio: this.estado.tempo, origem: { x: origem.x, y: origem.y, z: origem.z }, de: quando, ate: quando + dura, faixas, y0, y1, nivel, cancelado: false };
   }
 
   private golpeDe(i: Inimigo, aviso: number): Ataque {
     const quando = this.estado.tempo + aviso + (i.tipo === 'cursor' ? 0.1 : 0);
     const mira = this.r.proximo() < 0.7 ? this.estado.faixa + 1 : this.r.inteiro(0, 2);
-    return i.tipo === 'drone' ? this.criarAtaque('tiro', i.id, i, quando, soUma(mira))
-      : i.tipo === 'cursor' ? this.criarAtaque('mergulho', i.id, i, quando, soUma(mira))
+    const nivel = this.estado.voando ? (this.r.proximo() < 0.75 ? this.estado.nivel : this.r.inteiro(0, 2)) : null;
+    return i.tipo === 'drone' ? this.criarAtaque('tiro', i.id, i, quando, soUma(mira), nivel)
+      : i.tipo === 'cursor' ? this.criarAtaque('mergulho', i.id, i, quando, soUma(mira), nivel)
       : this.criarAtaque(this.r.proximo() < 0.5 ? 'baixo' : 'alto', i.id, i, quando, TODAS);
   }
 
   private moverInimigos(dt: number, efeitos: Efeito[]): void {
     const t = this.estado.tempo;
     const d = dificuldade(this.volta);
-    const treino = this.equipamento.treino, lutando = !treino && !this.estado.voando && (this.fase === 'obstaculos' || this.fase === 'horda');
+    const treino = this.equipamento.treino, voando = this.estado.voando, lutando = !treino && (voando || this.fase === 'obstaculos' || this.fase === 'horda');
     const ritmo = this.fase as 'horda';
 
     if (lutando) {
       const restante = AJUSTES.fases[this.fase as 'obstaculos' | 'horda'] - (t - this.inicioDaFase);
       this.proximoInimigo -= dt;
       const vivos = this.inimigos.filter((i) => !i.saindo).length;
-      if (this.proximoInimigo <= 0 && restante > 4) {
-        if (vivos < d.maximoVivos[ritmo]) this.nascer();
-        this.proximoInimigo = d.entreInimigos[ritmo] * (0.8 + this.r.proximo() * 0.4);
+      if (this.proximoInimigo <= 0 && (voando ? this.restoDoVoo > 0.1 : restante > 4)) {
+        if (vivos < (voando ? d.voo.maximoVivos : d.maximoVivos[ritmo])) this.nascer();
+        this.proximoInimigo = (voando ? d.voo.entreInimigos : d.entreInimigos[ritmo]) * (0.8 + this.r.proximo() * 0.4);
       }
     }
 
@@ -529,7 +600,7 @@ export class Partida {
         const k = Math.min(1.6, (t - (a.de - 0.42)) / 0.42);
         const p = k * k;
         i.x = a.origem.x + (faixa * AJUSTES.faixa.largura - a.origem.x) * Math.min(1, p * 1.3);
-        i.y = Math.max(0.9, a.origem.y + (1 - a.origem.y) * Math.min(1, p));
+        i.y = Math.max(0.9, a.origem.y + ((a.nivel === null ? 1 : AJUSTES.voo.altitude + a.nivel * AJUSTES.voo.alturaDoNivel + 0.6) - a.origem.y) * Math.min(1, p));
         i.z = a.origem.z * (1 - p);
         continue;
       }
@@ -555,7 +626,7 @@ export class Partida {
             i.proximo = a.de + d.folego + this.r.proximo() * d.folego;
             efeitos.push({ tipo: 'aviso', ataque: a.tipo });
           }
-          this.proximoAtaque = t + d.entreAtaques;
+          this.proximoAtaque = t + (voando ? d.voo.entreAtaques : d.entreAtaques);
         } else {
           pronto.proximo = t + 0.25;
           this.proximoAtaque = t + 0.1;
@@ -569,8 +640,8 @@ export class Partida {
   // ---------- Boss ----------
 
   private chamarBoss(): void {
-    this.pista.tirarItens();
-    this.proximoItem = Infinity;
+    this.pista.tirarItens('jetpack');
+    this.sortearItem('boss');
     const vida = BOSS.vida * dificuldade(this.volta).vidaDoBoss;
     this.boss = { id: ID_BOSS, x: 0, y: 14, z: 46, vida, vidaMaxima: vida, chegou: this.estado.tempo, proximo: this.estado.tempo + 3, ferido: -9, saindo: false };
   }
@@ -663,12 +734,13 @@ export class Partida {
     this.cuidarDasFases(efeitos);
     if ((this.fase as Fase) === 'cartas') return;
 
-    const escudos = e.escudos;
+    const escudos = e.escudos, voava = e.voando, lento = e.lento, mundo = DT * ritmoDoMundo(e);
     avancar(e, this.pista, eventos, DT, this.ataques);
     if (!e.vivo || e.escudos < escudos) this.combo = 0;
     this.pegarItens(efeitos);
     this.cuidarDaMoto(efeitos);
-    this.cuidarDoVoo(efeitos);
+    this.cuidarDoVoo(voava, efeitos);
+    this.gastarEfeitos(lento, efeitos);
 
     // Escudo volta sozinho
     if (this.quantas('escudo') > 0 && e.escudos === 0) {
@@ -683,8 +755,8 @@ export class Partida {
     }
     if (this.tempoDoCombo > 0 && (this.tempoDoCombo -= DT) <= 0) this.combo = 0;
 
-    this.moverInimigos(DT, efeitos);
-    this.moverBoss(DT, efeitos);
+    this.moverInimigos(mundo, efeitos);
+    this.moverBoss(mundo, efeitos);
     this.moverTiros(DT, efeitos);
     this.pegarMoedas(DT, efeitos);
   }

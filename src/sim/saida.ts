@@ -29,7 +29,7 @@ export function procurarSaida(estado: Estado, pista: Pista, perigos: readonly Pe
   const eventos: Evento[] = [];
   let orcamento = p.limite ?? 1400;
 
-  const descer = (e: Estado, espera: number): (Acao | null)[] | null => {
+  const descer = (e: Estado, espera: number, jogada = 0): (Acao | null)[] | null => {
     if (e.tempo >= fim) return [];
     for (const acao of OPCOES) {
       if (acao && espera > 0.001) break;
@@ -39,12 +39,12 @@ export function procurarSaida(estado: Estado, pista: Pista, perigos: readonly Pe
       eventos.length = 0;
       if (acao) agir(n, acao, pista, eventos);
       for (let i = 0; i < passos && n.vivo; i++) avancar(n, pista, eventos, dt, perigos);
-      if (!n.vivo || eventos.includes('tropecou')) continue;
+      if (!n.vivo || eventos.includes('tropecou') || eventos.includes('caiu')) continue;
       const nova = Math.max(0, (acao ? p.intervalo : espera) - DECISAO);
-      const chave = `${Math.round(n.tempo * 10)}|${n.faixa}|${n.x.toFixed(1)}|${n.y.toFixed(1)}|${Math.sign(n.vy)}|${Math.ceil(n.deslize * 10)}|${+n.deslizarAoPousar}|${Math.ceil(n.memoriaDoPulo * 10)}|${Math.ceil(nova * 10)}`;
+      const chave = `${jogada}|${n.faixa}|${n.nivel}|${n.x.toFixed(1)}|${n.y.toFixed(1)}|${Math.sign(n.vy)}|${Math.ceil(n.deslize * 10)}|${+n.deslizarAoPousar}|${Math.ceil(n.memoriaDoPulo * 10)}|${Math.ceil(nova * 10)}`;
       if (visto.has(chave)) continue;
       visto.add(chave);
-      const resto = descer(n, nova);
+      const resto = descer(n, nova, jogada + 1);
       if (resto) { resto.unshift(acao); return resto; }
     }
     return null;

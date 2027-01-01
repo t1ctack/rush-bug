@@ -202,13 +202,10 @@ const PECAS_DA_RUA = { trecho: 22, cruzamento: 5, poste: 24, fios: 22, viaduto: 
 /** Rua, calçada de pedra, postes com fiação, viaduto e a vida na porta dos prédios. */
 export class EstradaPaulistana {
   readonly grupo = new THREE.Group();
-  readonly chao: THREE.Mesh;
   private readonly p: Record<keyof typeof PECAS_DA_RUA, Copias>;
 
   constructor(private readonly grafico: Grafico) {
     const m = materialCenario({ leve: grafico.leve });
-    this.chao = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.12, -120), new THREE.MeshLambertMaterial({ color: 0x8d8580 }));
-    this.grupo.add(this.chao);
     this.p = Object.fromEntries(Object.entries(PECAS_DA_RUA).map(([nome, n]) => {
       const c = new Copias(peca(nome), m, n);
       c.malha.receiveShadow = true;

@@ -57,7 +57,7 @@ service cloud.firestore {
       function comCorrida() {
         let c = corridaNova();
         return !exists(/databases/$(db)/documents/jogadores/$(uid)/partidas/$(novo().partida))
-          && novo().creditos == antes().creditos + c.moedas && novo().tempo == antes().tempo + c.duracao
+          && novo().creditos == antes().creditos + c.moedas + c.get('coracoes', 0) * ${CUSTOS.coracao} && novo().tempo == antes().tempo + c.duracao
           && novo().tempo * 1000 <= request.time.toMillis() - antes().criado.toMillis() + ${LIMITES.segundosDeFolga * 1000};
       }
       // O preço do apelido sai do que a conta já ganhou, então as moedas têm de cair junto.
@@ -77,12 +77,14 @@ service cloud.firestore {
 
       match /partidas/{id} {
         function possivel(c) {
-          return c.keys().hasOnly(['personagem', 'distancia', 'duracao', 'mortes', 'bosses', 'bossesFugidos', 'moedas', 'quando']) && c.quando == request.time && c.personagem in ${ids(PERSONAGENS)}
+          return c.keys().hasOnly(['personagem', 'distancia', 'duracao', 'mortes', 'bosses', 'bossesFugidos', 'moedas', 'coracoes', 'quando']) && c.quando == request.time && c.personagem in ${ids(PERSONAGENS)}
             && inteiro(c.duracao, ${c.segundosMaximos}) && c.duracao >= 1 && inteiro(c.distancia, 9999999) && inteiro(c.mortes, 9999999) && inteiro(c.bosses, 9999) && inteiro(c.bossesFugidos, 9999) && inteiro(c.moedas, 9999999)
             && c.distancia <= c.duracao * ${c.metrosPorSegundo} + ${c.metrosDeFolga}
             && c.mortes <= c.duracao * ${c.inimigosPorSegundo} + ${c.inimigosDeFolga}
             && (c.bosses + c.bossesFugidos) * ${c.segundosPorBoss} <= c.duracao
-            && c.moedas <= c.distancia * ${c.moedasPorMetro} + ${c.moedasDeFolga};
+            && c.moedas <= c.distancia * ${c.moedasPorMetro} + ${c.moedasDeFolga}
+            // Corrida de versão antiga do jogo não tem este campo.
+            && inteiro(c.get('coracoes', 0), ${c.coracoes}) && (c.get('coracoes', 0) == 0 || c.distancia >= ${c.metrosParaCoracao});
         }
         allow read: if eu(uid);
         // Só entra junto com o progresso e o perfil: ou grava tudo, ou nada.

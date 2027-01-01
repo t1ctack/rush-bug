@@ -88,7 +88,7 @@ export const AJUSTES = {
     comemorar: 2,
   },
 
-  /** Jetpack: 3 faixas por 3 alturas, bem acima da rua e sem nada no caminho. */
+  /** Jetpack: 3 faixas por 3 alturas, bem acima da rua. Bater só derruba, não mata. */
   voo: {
     altitude: 13,
     alturaDoNivel: 2.3,
@@ -96,18 +96,27 @@ export const AJUSTES = {
     subida: 18,
     /** No começo da corrida, voar é mais rápido que correr. */
     velocidade: 24,
-    /** Metros entre o começo de uma fileira de moedas e o da próxima. */
-    entreFileiras: 42,
-    moedasPorFileira: 9,
+    /** Altura do corpo de quem voa. */
+    corpo: 1.3,
+    /** Tempo entre um obstáculo do céu e o próximo: na primeira volta e lá longe. */
+    respiro: [1.6, 1.15] as const,
+    /** Parte dos trechos tem moedas mostrando o caminho livre. Nos outros, só olhando. */
+    comMoedas: 0.75,
   },
 
   itens: {
-    /** Chance de aparecer um item em cada fase. Na primeira volta, sempre vem um. */
-    chance: { obstaculos: 0.45, horda: 0.3 },
+    /** Chance de aparecer um item em cada fase. Na primeira, sempre vem um. Qual deles: itens.ts. */
+    chance: { obstaculos: 0.7, horda: 0.5, boss: 0.4 },
+    /** O coração só aparece depois destes metros, e no máximo um por corrida. */
+    coracaoDesde: 2000,
+    /** Até onde o ímã forte puxa. */
+    alcanceDoIma: 15,
+    /** Câmera lenta: velocidade do mundo enquanto a pessoa segue na dela. */
+    mundoLento: 0.5,
   },
 
-  /** `moto`: depois que ela quebra ou descarrega. */
-  protecao: { moto: 3, pouso: 2.4, escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
+  /** `moto`: depois que ela quebra ou descarrega. `queda`: depois de bater no voo. */
+  protecao: { moto: 3, queda: 3, pouso: 2.4, escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
   reviver: { segundosParaDecidir: 6, limparAteMetros: 75 },
   combo: { duracao: 5, bonusPorPasso: 0.1, bonusMaximo: 1 },
 } as const;

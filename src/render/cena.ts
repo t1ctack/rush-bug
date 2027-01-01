@@ -3,7 +3,7 @@ import { AJUSTES } from '../config/ajustes';
 import type { IdArma } from '../config/armas';
 import { graficoDe, type Grafico, type Qualidade } from '../config/graficos';
 import type { IdPersonagem } from '../config/personagens';
-import { estadoInicial, velocidadeDe, type Estado, type Evento } from '../sim/corrida';
+import { estadoInicial, ritmoDoMundo, velocidadeDe, type Estado, type Evento } from '../sim/corrida';
 import type { Efeito, Partida, Ponto } from '../sim/partida';
 import { progresso } from '../sim/velocidade';
 import { ABERTURA, ESQUINA, Esquina, falando, LUGAR } from './abertura';
@@ -17,7 +17,8 @@ import { Personagem } from './personagem';
 import { criarMapa, LUZES, type Mapa } from './mapas';
 import { Portal } from './portal';
 import { MAPAS, Roteiro, type IdMapa } from './roteiro';
-import { Itens, Jetpack, Veiculo } from './voo';
+import { Vazio } from './vazio';
+import { Ceu, Itens, Jetpack, Onda, Veiculo } from './voo';
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
 
@@ -44,6 +45,7 @@ export class Cena {
   private readonly combate = new Combate();
   private mapas!: Record<IdMapa, Mapa>;
   private portal!: Portal;
+  private vazio!: Vazio;
   private readonly roteiro = new Roteiro();
   private grafico: Grafico;
   /** Avisa quem cuida do som que um portal foi atravessado. */
@@ -56,6 +58,8 @@ export class Cena {
   private readonly veiculo = new Veiculo();
   private readonly jetpack = new Jetpack();
   private readonly itens = new Itens();
+  private readonly ceuObstaculos = new Ceu();
+  private readonly onda = new Onda();
   private deitada = 0;
   private readonly riscos: Copias;
   private readonly sombra: THREE.Mesh;
@@ -98,7 +102,7 @@ export class Cena {
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.veiculo.grupo, this.jetpack.grupo, this.itens.grupo, this.fragmentos.malha, this.riscos.malha);
+    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.veiculo.grupo, this.jetpack.grupo, this.itens.grupo, this.ceuObstaculos.grupo, this.onda.malha, this.fragmentos.malha, this.riscos.malha);
     this.montar();
   }
 
@@ -107,9 +111,10 @@ export class Cena {
     const g = this.grafico;
     this.mapas = Object.fromEntries(MAPAS.map((id) => [id, criarMapa(id, g, this.nevoa, FAIXA_NEVOA)])) as Record<IdMapa, Mapa>;
     this.portal = new Portal(g.leve);
+    this.vazio = new Vazio(g, this.nevoa, FAIXA_NEVOA);
     this.gosma = new Gosma(g.leve);
     this.esquina = new Esquina(g.leve);
-    this.cena.add(...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.gosma.malha, this.esquina.grupo);
+    this.cena.add(...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.vazio.grupo, this.gosma.malha, this.esquina.grupo);
     this.esquina.mudarMapa(this.roteiro.mapaNoLote(this.lote));
     const sombra = g.sombra > 0;
     this.renderer.shadowMap.enabled = sombra;
@@ -122,7 +127,7 @@ export class Cena {
 
   definirQualidade(q: Qualidade): void {
     this.grafico = graficoDe(q, this.celular);
-    for (const o of [...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.gosma.malha, this.esquina.grupo]) {
+    for (const o of [...Object.values(this.mapas).map((m) => m.grupo), this.portal.grupo, this.vazio.grupo, this.gosma.malha, this.esquina.grupo]) {
       o.removeFromParent();
       o.traverse((x) => { if (x instanceof THREE.Mesh) { [x.material].flat().forEach((m: THREE.Material) => m.dispose()); if (x instanceof THREE.InstancedMesh) { x.geometry.dispose(); x.dispose(); } } });
     }
@@ -145,6 +150,7 @@ export class Cena {
     const cor = (alvo: THREE.Color, x: number, y: number) => alvo.copy(this.corA.set(x)).lerp(this.corB.set(y), t);
     const n = (x: number, y: number) => x + (y - x) * t;
     const c = this.coresDoCeu;
+    cor(this.vazio.corDoChao, a.terreno, b.terreno);
     cor(this.nevoa, a.nevoa, b.nevoa); cor(c.a.value, a.ceuAlto, b.ceuAlto); cor(c.b.value, a.ceuMeio, b.ceuMeio); cor(c.c.value, a.ceuBaixo, b.ceuBaixo);
     c.uNuvens.value = n(a.nuvens, b.nuvens);
     cor(this.ambiente.color, a.ceu, b.ceu); cor(this.ambiente.groundColor, a.chao, b.chao); this.ambiente.intensity = n(a.ambiente, b.ambiente);
@@ -215,6 +221,7 @@ export class Cena {
       case 'explosao': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z, 26, 11); this.treme = Math.max(this.treme, 0.35); break;
       case 'morte': this.fragmentos.explodir(f.ponto.x, f.ponto.y - 0.6, 34, -f.ponto.z, 1.25); this.treme = Math.max(this.treme, 0.3); break;
       case 'decolou': this.treme = 0.5; break;
+      case 'pegou': if (f.item === 'pulso') { this.onda.soltar(); this.treme = Math.max(this.treme, 1); } break;
       case 'montou': this.treme = 0.3; break;
       case 'boss-morreu': this.boneco.comemorar(); for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
       default:
@@ -253,6 +260,7 @@ export class Cena {
       case 'borda': this.treme = Math.max(this.treme, 0.16); break;
       case 'raspou': this.treme = Math.max(this.treme, 0.2); this.fragmentos.poeira(e.x, 4); break;
       case 'moto-quebrou': this.treme = 1.1; this.fragmentos.explodir(e.x, e.y + 0.5, 80, 0, 1.4); break;
+      case 'caiu': this.treme = 1.1; this.fragmentos.explodir(e.x, e.y + 0.5, 80, 0, 1.4); break;
       case 'escudo':
       case 'renasceu': this.treme = 0.8; this.fragmentos.explodir(e.x, e.y, 40); break;
       case 'morreu': this.treme = 1; this.fragmentos.explodir(e.x, e.y); break;
@@ -293,13 +301,16 @@ export class Cena {
     const e = partida.estado;
     this.coresDoCeu.uTempo.value = this.tempo;
     const p = progresso(distancia);
-    const v = andando ? velocidadeDe(e) : 0;
+    const v = andando ? velocidadeDe(e) * ritmoDoMundo(e) : 0;
 
     const tempo = this.calmo ? this.tempo * 0.25 : this.tempo;
     this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
     this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
     this.itens.grupo.visible = !menu;
     this.itens.atualizar(partida.pista.itens, distancia, this.tempo);
+    this.ceuObstaculos.grupo.visible = !menu;
+    this.ceuObstaculos.atualizar(partida.pista.ceu, distancia, this.tempo);
+    this.onda.atualizar(x, y, dt);
     this.combate.grupo.visible = !menu;
     this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
@@ -308,6 +319,7 @@ export class Cena {
     // Enquanto os dois conversam, a rua ainda está inteira; a gosma chega junto com o susto.
     this.calma = amortecer(this.calma, menu && this.abre < 0 ? 1 : 0, menu && this.abre < 0 ? 30 : 1.6, dt);
     const mundo = this.base + distancia, peso = this.iluminar(mundo);
+    this.vazio.atualizar(mundo, tempo, this.calma);
     for (const id of MAPAS) {
       const m = this.mapas[id];
       m.atualizar(mundo, tempo, this.calma, (i) => this.roteiro.mapaNoLote(i) === id, peso(id));

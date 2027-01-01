@@ -42,6 +42,8 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 .comum { color: var(--comum); } .rara { color: var(--rara); } .lendaria { color: var(--lendaria); }
 .meio { display: grid; gap: 4px; justify-items: center; }
 #fase-nome { min-height: 1em; font-size: 28px; line-height: 1; text-shadow: 0 2px 0 var(--tinta), 0 0 6px var(--tinta), 0 0 14px var(--tinta); }
+#efeitos { display: flex; gap: 6px; margin-top: 4px; } #efeitos span { position: relative; display: grid; place-items: center; width: 52px; height: 52px; padding-bottom: 7px; border-radius: 4px; background: var(--tinta); font-size: 32px; color: var(--laranja); } #efeitos i { position: absolute; left: 5px; right: 5px; bottom: 4px; height: 5px; background: var(--ouro); transform-origin: 0 50%; } #efeitos .fim { animation: acaba .25s infinite alternate; } @keyframes acaba { to { opacity: .35; } }
+.infinita #balas { padding: 4px 12px; font-size: 38px; color: var(--ouro); } .infinita :is(#esfria, .barra) { visibility: hidden !important; }
 .barra { display: block; width: 100%; height: 12px; padding: 3px; border-radius: 3px; background: var(--tinta); }
 .barra i { display: block; height: 100%; background: var(--claro); transform-origin: 0 50%; }
 .barra.vida { height: 20px; } .barra.vida i { background: var(--vermelho); }
@@ -93,7 +95,7 @@ h1, h2, h3, #distancia, #fim-distancia, .principal, .saldo b, #anuncio strong, #
 
 /* Telas */
 #jogo::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(90deg, #1b1846d9, #1b184600 58%); }
-:is([data-tela=menu], [data-tela=escolha], [data-tela=personagens])#jogo::after { opacity: 1; } .estreito#jogo::after { background: linear-gradient(#1b1846b3, #1b184600 26%, #1b184600 58%, #1b1846e6 76%); } .estreito[data-tela=personagens]#jogo::after { background: linear-gradient(#1b1846b3, #1b184600 24%, #1b184600 42%, #1b1846d9 64%, #1b1846f2 78%); }
+:is([data-tela=menu], [data-tela=escolha], [data-tela=personagens])#jogo::after { opacity: 1; } .estreito#jogo::after { background: linear-gradient(#1b1846b3, #1b184600 26%, #1b184600 58%, #1b1846e6 76%); } .devagar[data-tela=correndo]#jogo::after { opacity: 1; background: radial-gradient(#19cfe000 45%, #19cfe02e 78%, #19cfe066); } .estreito[data-tela=personagens]#jogo::after { background: linear-gradient(#1b1846b3, #1b184600 24%, #1b184600 42%, #1b1846d9 64%, #1b1846f2 78%); }
 .painel { z-index: 1; } .carteira { z-index: 2 !important; }
 .painel { position: absolute; display: none; }
 [data-tela=menu] .menu:not(.escolha-inicial, .elenco), [data-tela=personagens] .elenco, [data-tela=escolha] .escolha-inicial, [data-tela=loja] .loja:not(.config, .ranking, .conta), [data-tela=config] .config, [data-tela=ranking] .ranking, [data-tela=conta] .conta, [data-tela=pausa] .pausa, [data-tela=cartas] .cartas, [data-tela=reviver] .reviver, [data-tela=formado] .formado, [data-tela=fim] .fim { display: flex; flex-direction: column; }

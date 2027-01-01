@@ -8,7 +8,7 @@ const ATRAS = 22;
 const FRENTE = 190;
 const L = AJUSTES.faixa.largura;
 const MEIA = L * 1.5;
-const C = { meioFio: 0x8d86bd, calcada: 0x5b5590, junta: 0x4a4579, asfalto: 0x34325c, remendo: 0x3b3967, pintura: CORES.faixa, chao: 0x2a2850 };
+const C = { meioFio: 0x8d86bd, calcada: 0x5b5590, junta: 0x4a4579, asfalto: 0x34325c, remendo: 0x3b3967, pintura: CORES.faixa };
 
 type Parte = [THREE.BufferGeometry, number];
 
@@ -69,8 +69,6 @@ const varal = (): [Parte[], Parte[]] => {
 /** A rua: chão, calçadas, cruzamentos e tudo que a liga aos prédios. */
 export class Estrada {
   readonly grupo = new THREE.Group();
-  /** Chão sem fim por baixo de tudo: só aparece no mapa em que se está. */
-  readonly chao: THREE.Mesh;
   private readonly trechos: Copias;
   private readonly cruzamentos: Copias;
   private readonly mobilia: [Copias, Copias][];
@@ -84,8 +82,6 @@ export class Estrada {
     const fosco = new THREE.MeshLambertMaterial({ vertexColors: true }), aceso = new THREE.MeshBasicMaterial({ vertexColors: true });
     const unir = (c: Copias) => { c.malha.receiveShadow = true; this.grupo.add(c.malha); return c; };
     const par = (f: () => [Parte[], Parte[]], n: number): [Copias, Copias] => { const [a, b] = f(); const p: [Copias, Copias] = [unir(new Copias(juntar(a), fosco, n)), unir(new Copias(juntar(b), aceso, n))]; p[0].malha.castShadow = true; return p; };
-    this.chao = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2).translate(0, -0.35, -120), new THREE.MeshLambertMaterial({ color: C.chao }));
-    this.grupo.add(this.chao);
     this.trechos = unir(new Copias(trecho(), fosco, 24));
     this.cruzamentos = unir(new Copias(cruzamento(), fosco, 6));
     this.mobilia = MOBILIA.map((f) => par(f, 26));

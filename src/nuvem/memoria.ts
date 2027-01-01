@@ -1,4 +1,4 @@
-import { corridaPossivel, LIMITES, patrimonio, type Corrida } from '../config/limites';
+import { corridaPossivel, LIMITES, patrimonio, type Corrida, ganhoDe } from '../config/limites';
 import { ehAdm } from '../config/adm';
 import { PRECO_DO_APELIDO } from '../config/loja';
 import { ApelidoEmUso, Recusado, type Cadastro, type CorridaFeita, type Jogador, type Linha, type Nuvem, type Perfil, type Placar } from './tipos';
@@ -35,7 +35,7 @@ export class NuvemDeMentira implements Nuvem {
     if (!c || !a || j.rev !== a.rev + 1 || patrimonio(j.progresso) > j.creditos || j.progresso.moedas < 0) throw new Recusado('gravar');
     if (com) {
       const k = com.corrida;
-      if (!corridaPossivel(k) || c.feitas.some((f) => f.id === k.id) || j.partida !== k.id || j.creditos !== a.creditos + k.moedas || j.tempo !== a.tempo + k.duracao || j.tempo * 1000 > this.agora() - c.criado + LIMITES.segundosDeFolga * 1000) throw new Recusado('corrida');
+      if (!corridaPossivel(k) || c.feitas.some((f) => f.id === k.id) || j.partida !== k.id || j.creditos !== a.creditos + ganhoDe(k) || j.tempo !== a.tempo + k.duracao || j.tempo * 1000 > this.agora() - c.criado + LIMITES.segundosDeFolga * 1000) throw new Recusado('corrida');
       c.feitas.unshift({ ...k, quando: this.agora() });
       c.perfil = structuredClone(com.perfil);
     } else if (j.creditos !== a.creditos || j.tempo !== a.tempo || j.partida !== a.partida) throw new Recusado('moeda sem corrida');

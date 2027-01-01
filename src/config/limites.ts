@@ -1,3 +1,4 @@
+import { AJUSTES } from './ajustes';
 import { ARMAS, NIVEL_MAXIMO, precoDaArma } from './armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta } from './cartas';
 import { ITENS, NIVEL_MAXIMO_ITEM, precoDoItem } from './itens';
@@ -11,7 +12,7 @@ import { PERSONAGENS, precoDoResgate } from './personagens';
  * (firebase/regras.ts).
  */
 export const LIMITES = {
-  corrida: { metrosPorSegundo: 30, metrosDeFolga: 50, inimigosPorSegundo: 1.5, inimigosDeFolga: 10, segundosPorBoss: 55, moedasPorMetro: 0.8, moedasDeFolga: 60, segundosMaximos: 4 * 3600 },
+  corrida: { metrosPorSegundo: 30, metrosDeFolga: 50, inimigosPorSegundo: 1.5, inimigosDeFolga: 10, segundosPorBoss: 55, moedasPorMetro: 0.8, moedasDeFolga: 60, segundosMaximos: 4 * 3600, coracoes: 1, metrosParaCoracao: AJUSTES.itens.coracaoDesde },
   /** Uma conta não pode ter corrido por mais tempo do que ela existe. */
   segundosDeFolga: 60,
   /** Tudo que um progresso local pode valer ao virar conta. Acima disso, começa do zero. */
@@ -26,15 +27,17 @@ export const LIMITES = {
 export const PADRAO_DO_APELIDO = `^[A-Za-z0-9_]{${LIMITES.apelido.minimo},${LIMITES.apelido.maximo}}$`;
 export const apelidoValido = (a: string) => new RegExp(PADRAO_DO_APELIDO).test(a);
 
-export interface Corrida { id: string; personagem: string; distancia: number; duracao: number; mortes: number; bosses: number; bossesFugidos: number; moedas: number }
+export interface Corrida { id: string; personagem: string; distancia: number; duracao: number; mortes: number; bosses: number; bossesFugidos: number; moedas: number; /** Achados na pista. */ coracoes?: number }
 
 export function corridaPossivel(c: Corrida): boolean {
   const l = LIMITES.corrida, inteiro = (v: number) => Number.isInteger(v) && v >= 0;
-  return [c.distancia, c.duracao, c.mortes, c.bosses, c.bossesFugidos, c.moedas].every(inteiro) && c.duracao >= 1 && c.duracao <= l.segundosMaximos
+  const coracoes = c.coracoes ?? 0;
+  return [c.distancia, c.duracao, c.mortes, c.bosses, c.bossesFugidos, c.moedas, coracoes].every(inteiro) && c.duracao >= 1 && c.duracao <= l.segundosMaximos
     && c.distancia <= c.duracao * l.metrosPorSegundo + l.metrosDeFolga
     && c.mortes <= c.duracao * l.inimigosPorSegundo + l.inimigosDeFolga
     && (c.bosses + c.bossesFugidos) * l.segundosPorBoss <= c.duracao
-    && c.moedas <= c.distancia * l.moedasPorMetro + l.moedasDeFolga;
+    && c.moedas <= c.distancia * l.moedasPorMetro + l.moedasDeFolga
+    && (coracoes === 0 || (coracoes <= l.coracoes && c.distancia >= l.metrosParaCoracao));
 }
 
 /** Quanto custou chegar a cada nível: posição = nível. */
@@ -53,6 +56,9 @@ export const CUSTOS = {
   coracao: menorPreco(CORACOES),
   motoEmEstoque: menorPreco(MOTOS),
 };
+
+/** Quanto uma corrida soma ao que a conta já ganhou: as moedas e o valor do coração achado. */
+export const ganhoDe = (c: Corrida) => c.moedas + (c.coracoes ?? 0) * CUSTOS.coracao;
 
 interface Bens { moedas: number; coracoes: number; motos: number; moto: number; armas: Record<string, number>; cartas: Record<string, number>; itens?: Record<string, number>; personagens: Record<string, boolean> }
 /** Tudo que a pessoa tem, em moedas. Nunca pode passar do que ela ganhou correndo. */

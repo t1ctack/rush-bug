@@ -1,3 +1,4 @@
+import { AJUSTES } from '../config/ajustes';
 import { armaNoNivel, ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, forcaDa, NIVEL_MAXIMO_CARTA, precoDaCarta, RARIDADES, type IdCarta, type Raridade } from '../config/cartas';
 import { CORACOES, MOTOS } from '../config/loja';
@@ -94,12 +95,12 @@ export class Loja {
 
   private itens(): string {
     const p = this.progresso;
-    return `<p class="explica">Estes itens aparecem na pista: é só passar por cima. Melhorar aqui vale para sempre.</p>${ITENS.map((i) => {
+    return `<p class="explica">Estes itens aparecem na pista de vez em quando: é só passar por cima. Melhorar aqui vale para sempre.</p>${ITENS.map((i) => {
       const nivel = p.itens[i.id], maximo = nivel >= NIVEL_MAXIMO_ITEM;
       return `<article class="garagem"><div class="desenho">${icone(i.id)}</div><div class="texto"><h3>${i.nome}</h3>${niveis(nivel, NIVEL_MAXIMO_ITEM)}<p>${i.descricao}</p>
         <dl><div><dt>${i.medida}</dt><dd>${n(forcaDoItem(i.id, nivel))}${i.unidade}${maximo ? '' : ` <em>${n(forcaDoItem(i.id, nivel + 1))}${i.unidade}</em>`}</dd></div></dl></div>
         <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('item', i.id, 'Melhorar', precoDoItem(i.id, nivel))}${this.passos(`item:${i.id}`, `Nível ${nivel}`)}</div></article>`;
-    }).join('')}`;
+    }).join('')}<article class="vida"><div class="desenho">${icone('coracao')}</div><div class="texto"><h3>Coração perdido</h3><p>Vale um coração de verdade. É o mais raro: só aparece depois de ${n(AJUSTES.itens.coracaoDesde)} metros, e no máximo um por corrida.</p></div></article>`;
   }
 
   private cartas(): string {

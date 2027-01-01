@@ -1,4 +1,4 @@
-"""Inimigos, boss, moto voadora e jetpack.
+"""Inimigos, boss, moto voadora, itens da pista e o que atrapalha o voo.
 
 Tudo é sucata de videogame antigo tomada pela gosma: plástico amarelado, painel turquesa, detalhe laranja.
 Inimigos olham para -Y (de frente para o jogador). A moto anda para +Y.
@@ -351,6 +351,140 @@ def jetpack():
     return m
 
 
+# ---------- Obstáculos do céu (uma casa: 2,0 x 1,3; vermelho = não passa) ----------
+
+def ceu_ponte():
+    """Passarela de ferro, de prédio a prédio."""
+    m = nova(); W = 19.0; f = -1.25
+    m.cubo((0, 0, -.5), (W, 2.5, .3), C['turquesa'], topo=C['asfalto']); m.cubo((0, 0, .62), (W, 2.6, .12), C['turquesa'], topo=C['turquesa2']); m.cubo((0, .2, .05), (W, 1.7, 1.0), C['grafite'])
+    for i in range(20):
+        x = -9.5 + i
+        if i: m.cubo((x, f + .08, .04), (.09, .12, 1.05), C['turquesa'])
+        a, b = ((x, -.42), (x + 1, .54)) if i % 2 else ((x, .54), (x + 1, -.42))
+        if i < 19: risco(m, a, b, .09, f + .06, C['turquesa2'], LISO)
+    for z in (-.62, .64): m.cubo((0, f - .02, z), (6.9, .1, .1), C['vermelho'], mat=LUZ)
+    for x in (-2.3, 0, 2.3): m.cubo((x, f - .01, .02), (1.35, .06, .92), C['escuro']); xis(m, x, .02, .33, .13, f - .055)
+    goma(m, (-5.4, -.6, -.55), (1.0, .8, .3), 21); pingo(m, (-5.8, -1.0, -.6), 1.8, .16); pingo(m, (-5.0, -1.1, -.6), 1.1, .13); goma(m, (6.2, -.4, .6), (1.2, 1.0, .25), 22); pingo(m, (6.0, -1.25, .5), 1.6, .15)
+    return m
+
+
+def ceu_onibus():
+    """Um ônibus que a corrupção soltou no ar."""
+    m = nova(); L = 7.0; f = -L / 2
+    m.caixa((0, 0, -.18), (2.0, L, .98), C['plastico'], {}, None, LISO, .12); m.caixa((0, .05, .42), (1.94, L - .14, .56), C['tela'], {}, None, VIDRO, .2); m.caixa((0, .05, .68), (1.9, L - .1, .12), C['creme'], {}, None, LISO, .4)
+    for s in (-1, 1):
+        m.cubo((s * 1.0, 0, -.2), (.04, L - .5, .3), C['laranja'])
+        for i in range(7): m.cubo((s * .975, -3.0 + i, .4), (.05, .1, .5), C['plastico'])
+        for y in (-2.2, 2.2): cil(m, (s * .68, y, -.6), (s * 1.0, y, -.6), .36, C['escuro'], seg=16); cil(m, (s * 1.0, y, -.6), (s * 1.03, y, -.6), .2, C['ferro'], seg=12)
+        m.cubo((s * .72, f - .03, -.42), (.34, .08, .18), C['vermelho'], mat=LUZ)
+    m.cubo((0, f - .005, -.45), (1.0, .08, .2), C['grafite']); m.cubo((0, .6, .8), (1.1, 1.3, .16), C['plastico2'])
+    m.cubo((0, f - .02, .36), (1.7, .06, .5), C['escuro']); xis(m, 0, .36, .2, .1, f - .06)
+    moldura(m, 0, .02, 1.98, 1.32, f - .04, .1)
+    goma(m, (.4, 1.4, -.75), (.6, 1.3, .25), 23); pingo(m, (.3, .6, -.8), 1.0, .14); pingo(m, (.6, 2.0, -.85), 1.4, .15); goma(m, (-.75, 2.4, .6), (.4, .8, .3), 24)
+    return m
+
+
+def ceu_torre():
+    """Um andar da torre de sinal. Empilha."""
+    m = nova(); h = 2.32
+    for s in (-1, 1):
+        for t in (-1, 1): m.cubo((s * .86, t * 1.04, 0), (.18, .18, h), C['laranja'])
+        m.cubo((s * .86, 0, h / 2 - .08), (.12, 2.2, .12), C['creme']); m.cubo((s * .95, -1.15, 0), (.1, .1, h), C['vermelho'], mat=LUZ)
+        for q in (-1, 1):
+            a, b = Vector((s * .87, -1.0, -q * 1.0)), Vector((s * .87, 1.0, q * 1.0)); d = (b - a).normalized(); n = Vector((0, -d.z, d.y)) * .05; m.chapa([a - n, b - n, b + n, a + n], C['creme'], LISO, X * s)
+    m.cubo((0, 0, 0), (1.5, 1.9, h), C['grafite']); m.cubo((0, -1.0, h / 2 - .08), (1.7, .14, .14), C['creme'])
+    m.cubo((0, -1.0, 0), (1.42, .1, 1.5), C['escuro']); xis(m, 0, 0, .52, .17, -1.07)
+    disco(m, (.72, -.9, .84), [(0, .1), (.1, .3), (.13, .3), (.05, .06)], (.6, -.8, .1), C['plastico'], seg=16)
+    return m
+
+
+def ceu_base():
+    """O pé da torre, esticado até a rua."""
+    m = nova(False)
+    for s in (-1, 1):
+        for t in (-1, 1): m.cubo((s * .86, t * 1.04, 0), (.2, .2, 1), C['laranja'])
+    m.cubo((0, 0, 0), (1.3, 1.6, 1), C['grafite'])
+    return m
+
+
+def ceu_outdoor():
+    m = nova(); f = -.2
+    m.cubo((0, .02, 0), (2.16, .3, 2.06), C['plastico2']); m.cubo((0, f + .03, 0), (1.96, .06, 1.86), C['escuro']); xis(m, 0, 0, .5, .2, f - .012); moldura(m, 0, 0, 2.12, 2.02, f - .01, .1)
+    for i in range(3): m.cubo((0, f - .003, -.72 + i * .72), (1.9, .01, .02), C['bordo'])
+    for x in (-.6, .6):
+        m.cubo((x, .3, 0), (.14, .3, 2.1), C['ferro']); m.caminho([(x, 0, 1.02), (x, -.2, 1.22), (x, -.5, 1.2)], [.03] * 3, C['ferro'], {}, 6, LISO); m.cubo((x, -.52, 1.15), (.34, .14, .09), C['luz'], mat=LUZ)
+    goma(m, (.8, 0, 1.0), (.42, .3, .2), 25); pingo(m, (.9, -.24, .95), .8, .1); pingo(m, (.62, -.24, 1.0), .4, .08)
+    return m
+
+
+# ---------- Itens da pista (giram no ar; cerca de 0,6 de altura, olham para -Y) ----------
+
+def item_ima():
+    """Ferradura laranja de pontas claras, com um raio em cada ponta."""
+    m = nova(); n = 14; r = .2
+    arco = [Vector((math.cos(math.pi * i / n) * r, 0, -.06 - math.sin(math.pi * i / n) * r)) for i in range(n + 1)]
+    m.caminho([Vector((r, 0, .1))] + arco + [Vector((-r, 0, .1))], [.085] * (n + 3), C['laranja'], {}, 14, LISO)
+    for s in (-1, 1):
+        cil(m, (s * r, 0, .08), (s * r, 0, .125), .092, C['escuro'], seg=16); cil(m, (s * r, 0, .125), (s * r, 0, .27), .088, C['creme'], seg=16)
+        x = s * r
+        for q in (-1, 1): risco(m, (x + q * .05, .33), (x + q * .09, .41), .025, -.02 * q, C['ciano'])
+    return m
+
+
+def item_municao():
+    """Caixa de munição aberta, com as balas de ponta para cima."""
+    m = nova()
+    m.caixa((0, 0, -.13), (.56, .3, .28), C['turquesa'], {}, None, LISO, .25); m.caixa((0, 0, .0), (.6, .34, .05), C['escuro'], {}, None, LISO, .4)
+    m.cubo((0, -.155, -.13), (.34, .02, .15), C['creme'])
+    for k in (-1, 1): disco(m, (k * .07, -.166, -.13), [(0, .066), (.012, .066)], -Y, C['laranja'], seg=18); disco(m, (k * .07, -.18, -.13), [(0, .034), (.006, .034)], -Y, C['creme'], seg=14)
+    for s in (-1, 1): m.caixa((s * .3, 0, -.08), (.04, .12, .06), C['ferro'], {}, None, LISO, .4)
+    for i in range(4):
+        x = -.195 + i * .13; h = .05 * (i % 2)
+        cil(m, (x, 0, .0), (x, 0, .16 + h), .052, C['amarelo'], seg=14); disco(m, (x, 0, .16 + h), [(0, .05), (.06, .045), (.11, .028), (.135, .004)], Z, C['laranja2'], seg=14)
+    return m
+
+
+def item_lenta():
+    """Cronômetro de bolso."""
+    m = nova()
+    disco(m, (0, .08, 0), [(0, .2), (.02, .25), (.06, .27), (.12, .27), (.155, .245)], -Y, C['turquesa'], seg=28, tampa=(True, True))
+    disco(m, (0, -.07, 0), [(0, .215), (.012, .21)], -Y, C['creme'], seg=28)
+    for i in range(12):
+        a = math.radians(i * 30); g = .03 if i % 3 == 0 else .014; risco(m, (math.sin(a) * .155, math.cos(a) * .155), (math.sin(a) * .19, math.cos(a) * .19), g, -.088, C['escuro'], LISO)
+    risco(m, (0, -.02), (0, .14), .034, -.092, C['escuro'], LISO); risco(m, (-.01, 0), (.1, -.06), .034, -.094, C['laranja']); disco(m, (0, -.08, 0), [(0, .03), (.02, .026)], -Y, C['laranja'], seg=12)
+    cil(m, (0, 0, .26), (0, 0, .33), .035, C['ferro'], seg=12); disco(m, (0, 0, .32), [(0, .06), (.05, .06), (.065, .045)], Z, C['laranja'], seg=16)
+    cil(m, (.18, 0, .2), (.23, 0, .255), .028, C['ferro'], seg=10)
+    return m
+
+
+def item_pulso():
+    """Botão de fliperama: aperte e tudo vai pelos ares."""
+    m = nova()
+    m.caixa((0, 0, -.17), (.52, .52, .16), C['grafite'], {}, None, LISO, .35); m.caixa((0, 0, -.085), (.44, .44, .03), C['amarelo'], {}, None, LISO, .4)
+    for s in (-1, 1):
+        for t in (-1, 1): disco(m, (s * .18, t * .18, -.07), [(0, .025), (.014, .02)], Z, C['ferro'], seg=10)
+    disco(m, (0, 0, -.07), [(0, .19), (.05, .18), (.06, .15)], Z, C['escuro'], seg=26)
+    calota(m, (0, 0, -.01), (.155, .155, .17), 0, 92, C['vermelho'], 7, 26, LUZ)
+    for k in range(4):
+        a = math.radians(45 + 90 * k); m.cubo((math.cos(a) * .262 * 1.0, math.sin(a) * .262, -.17), (.05, .05, .1), C['laranja'])
+    return m
+
+
+def item_coracao():
+    """Coração em blocos, como o do placar."""
+    m = nova(); g = .062
+    linhas = ['.##...##.', '####.####', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....']
+    for j, l in enumerate(linhas):
+        x = 0
+        while x < len(l):
+            if l[x] != '#': x += 1; continue
+            x1 = x
+            while x1 < len(l) and l[x1] == '#': x1 += 1
+            m.cubo((((x + x1) / 2 - 4.5) * g, 0, (3.5 - j) * g), ((x1 - x) * g, .2, g), C['vermelho'], mat=LUZ); x = x1
+    for x, z, w in ((-3, 2, 2), (-3.5, 1, 1)): m.cubo((x * g, -.104, z * g + .031), (w * g, .012, g), C['claro'], mat=LUZ)
+    return m
+
+
 # ---------- Golpes ----------
 
 def golpe_baixo():
@@ -394,4 +528,5 @@ def sucata():
 
 PECAS = {'drone': drone, 'helice': helice, 'cursor': cursor, 'monitor': monitor, 'boss_tronco': boss_tronco, 'boss_nucleo': boss_nucleo, 'boss_cabeca': boss_cabeca, 'boss_queixo': boss_queixo,
          'boss_braco_e': boss_braco(-1), 'boss_braco_d': boss_braco(1), 'boss_punho_e': boss_punho(-1), 'boss_punho_d': boss_punho(1), 'moto': moto,
-         'jetpack': jetpack, 'golpe_baixo': golpe_baixo, 'golpe_alto': golpe_alto, 'sucata': sucata}
+         'jetpack': jetpack, 'item_ima': item_ima, 'item_municao': item_municao, 'item_lenta': item_lenta, 'item_pulso': item_pulso, 'item_coracao': item_coracao,
+         'ceu_ponte': ceu_ponte, 'ceu_onibus': ceu_onibus, 'ceu_torre': ceu_torre, 'ceu_base': ceu_base, 'ceu_outdoor': ceu_outdoor, 'golpe_baixo': golpe_baixo, 'golpe_alto': golpe_alto, 'sucata': sucata}

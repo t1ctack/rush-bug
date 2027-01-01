@@ -8,6 +8,7 @@ import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from 
 import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, resgatar, salvar } from './dados/progresso';
 import { ehAdm } from './config/adm';
 import { FIREBASE } from './config/conta';
+import type { IdNaPista } from './config/itens';
 import { Conta, temConta } from './dados/conta';
 import { pegarVez } from './dados/vez';
 import { encher, lerTeste, salvarTeste } from './dados/teste';
@@ -563,7 +564,7 @@ function placar(d: number): void {
   el('fase-barra').classList.toggle('bateria', e.voando);
   barraDaFase.style.transform = `scaleX(${e.voando ? p.restoDoVoo : boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
   const a = p.arma;
-  escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
+  escrever('balas', p.ligado.municao > 0 ? icone('municao') : a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
   el('municao').classList.toggle('recarregando', p.recarga > 0);
   barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.recargaTotal : 1})`;
   const v = e.moto, pronta = p.podeMontar && (!!treino || progresso.motos > 0);
@@ -574,6 +575,11 @@ function placar(d: number): void {
   botao.toggle('fraca', v && p.bateria < 0.22);
   el('veiculo-carga').style.transform = `scaleY(${v ? Math.max(0, p.bateria) : pronta ? 1 : 0})`;
   mostrarOrdem(p.ordem());
+  const ligados = ([['ima-forte', p.ligado['ima-forte']], ['municao', p.ligado.municao], ['lenta', e.lento]] as const).filter(([, resta]) => resta > 0);
+  escrever('efeitos', ligados.map(([id, resta]) => `<span class="${resta < 1.5 ? 'fim' : ''}">${icone(id)}<i id="efeito-${id}"></i></span>`).join(''), true);
+  for (const [id] of ligados) el(`efeito-${id}`).style.transform = `scaleX(${Math.min(1, p.restoDoEfeito(id))})`;
+  jogo.classList.toggle('devagar', e.lento > 0);
+  el('municao').classList.toggle('infinita', p.ligado.municao > 0);
   // Vidas extras do personagem e das cartas: some uma a cada batida.
   vidasNoAuge = Math.max(vidasNoAuge, e.extras);
   el('vidas').hidden = vidasNoAuge === 0;
@@ -583,7 +589,7 @@ function placar(d: number): void {
 }
 
 const ORDENS = {
-  pule: ['Pule', 0, 'W', 'pular'], abaixe: ['Abaixe', 180, 'S', 'abaixar'],
+  pule: ['Pule', 0, 'W', 'pular'], abaixe: ['Abaixe', 180, 'S', 'abaixar'], suba: ['Suba', 0, 'W', 'desviar'], desca: ['Desça', 180, 'S', 'desviar'],
   esquerda: ['Desvie', -90, 'A', 'desviar'], direita: ['Desvie', 90, 'D', 'desviar'], desvie: ['Desvie', 90, 'A D', 'desviar'],
 } as const;
 /** Diz o que fazer, com a cor do golpe, e pisca na hora de agir. */
@@ -621,11 +627,25 @@ function anunciar(titulo: string, texto: string): void {
   somDoAnuncio++;
 }
 
+const AO_PEGAR: Record<Exclude<IdNaPista, 'jetpack'>, readonly [string, string]> = {
+  'ima-forte': ['Ímã forte', 'As moedas vêm até você'], municao: ['Munição infinita', 'Atire sem parar'], lenta: ['Câmera lenta', 'Tudo devagar, menos você'], pulso: ['Pulso!', 'Limpou a tela'], coracao: ['Coração perdido', 'Você ganhou 1 coração'],
+};
+function pegou(id: IdNaPista): void {
+  if (id === 'jetpack') return;
+  anunciar(...AO_PEGAR[id]);
+  if (id === 'pulso') som.pulso(); else if (id === 'lenta') som.lento(); else if (id === 'coracao') som.reviver(); else som.carta();
+  if (id !== 'coracao') return;
+  // Guarda na hora, junto com a corrida que comprova: se a aba fechar, ele já é da pessoa.
+  if (!semValor) progresso.coracoes++;
+  depositar();
+  guardar();
+}
+
 function reagir(): void {
   for (const ev of eventos) {
     cena.evento(ev, partida.estado);
     if (ev === 'pulou') som.pular(); else if (ev === 'pousou') som.pousar(); else if (ev === 'deslizou') som.deslizar(); else if (ev === 'trocou') som.trocar();
-    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo') som.escudo(); else if (ev === 'moto-quebrou') { som.cair(); anunciar('A moto quebrou', '3 segundos sem levar dano'); } else if (ev === 'renasceu') { som.reviver(); anunciar('Vida extra!', partida.estado.extras === 0 ? 'Era a última' : partida.estado.extras === 1 ? 'Ainda tem mais uma' : `Ainda tem mais ${partida.estado.extras}`); } else if (ev === 'morreu') som.morrer();
+    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo') som.escudo(); else if (ev === 'moto-quebrou') { som.cair(); anunciar('A moto quebrou', '3 segundos sem levar dano'); } else if (ev === 'caiu') { som.cair(); anunciar('Você caiu', '3 segundos sem levar dano'); } else if (ev === 'renasceu') { som.reviver(); anunciar('Vida extra!', partida.estado.extras === 0 ? 'Era a última' : partida.estado.extras === 1 ? 'Ainda tem mais uma' : `Ainda tem mais ${partida.estado.extras}`); } else if (ev === 'morreu') som.morrer();
   }
   for (const f of efeitos) {
     cena.efeito(f);
@@ -636,6 +656,8 @@ function reagir(): void {
         else if (f.fase === 'horda') anunciar('Horda', 'Atire antes que eles ataquem');
         else anunciar('Boss', 'Derrote-o para ter cartas melhores');
         break;
+      case 'pegou': pegou(f.item); break;
+      case 'efeito-acabou': som.semBateria(); break;
       case 'decolou': som.decolar(); anunciar('Jetpack!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
       case 'pousou-do-ceu': som.semBateria(); break;
       case 'montou': som.decolar(); anunciar('Na moto', 'Ela aguenta uma batida por você'); break;
