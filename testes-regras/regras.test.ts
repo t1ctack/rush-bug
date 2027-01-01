@@ -118,7 +118,7 @@ describe('trapaças', () => {
   });
   it('moeda do nada, saldo negativo e item sem pagar', async () => {
     const c = await atual(), g = (p: object, j: object = {}) => ana.n.gravar(ana.uid, { ...c.jogador, rev: c.jogador.rev + 1, progresso: { ...c.jogador.progresso, ...p }, ...j });
-    for (const p of [{ moedas: 99_999 }, { moedas: -1 }, { coracoes: 500 }, { motos: 90 }, { armas: { pistola: 5, rajada: 5, canhao: 5 } }, { personagens: { menino: true, menina: true } }, { itens: { jetpack: 5 } }, { itens: { jetpack: 0 } }, { itens: { jetpack: 1, outro: 1 } }, { extra: 1 }]) await expect(g(p)).rejects.toBeInstanceOf(Recusado);
+    for (const p of [{ moedas: 99_999 }, { moedas: -1 }, { coracoes: 500 }, { motos: 90 }, { armas: { pistola: 5, rajada: 5, canhao: 5 } }, { personagens: { menino: true, menina: true } }, { itens: { jetpack: 5 } }, { itens: { jetpack: 0 } }, { itens: { jetpack: 1, outro: 1 } }, { itens: { pulso: 6 } }, { itens: { lenta: 1.5 } }, { itens: { lenta: '1' } }, { itens: { lenta: -1 } }, { moto: 0 }, { moto: 6 }, { cartas: { ...c.jogador.progresso.cartas, ima: 0 } }, { cartas: { ...c.jogador.progresso.cartas, ima: 6 } }, { armas: { pistola: 0, rajada: 0, canhao: 0 } }, { armas: { pistola: 1, rajada: -1, canhao: 0 } }, { extra: 1 }]) await expect(g(p)).rejects.toBeInstanceOf(Recusado);
     await expect(g({ moedas: 5000 }, { creditos: 99_999 })).rejects.toBeInstanceOf(Recusado);
     await expect(g({}, { rev: c.jogador.rev + 5 })).rejects.toBeInstanceOf(Recusado);
   });

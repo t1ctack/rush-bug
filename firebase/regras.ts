@@ -1,15 +1,18 @@
-import { ARMAS, NIVEL_MAXIMO } from '../src/config/armas';
-import { CARTAS, NIVEL_MAXIMO_CARTA } from '../src/config/cartas';
+import { ARMAS } from '../src/config/armas';
+import { CARTAS } from '../src/config/cartas';
 import { CUSTOS, LIMITES, PADRAO_DO_APELIDO } from '../src/config/limites';
 import { UID_DO_ADM } from '../src/config/adm';
-import { ITENS, NIVEL_MAXIMO_ITEM } from '../src/config/itens';
+import { ITENS } from '../src/config/itens';
 import { CORACOES, MOTOS, PRECO_DO_APELIDO } from '../src/config/loja';
-import { NIVEL_MAXIMO_MOTO } from '../src/config/moto';
 import { PERSONAGENS } from '../src/config/personagens';
 
 const lista = (l: readonly string[]) => `[${l.map((x) => `'${x}'`).join(', ')}]`;
 const ids = (l: readonly { id: string }[]) => lista(l.map((x) => x.id));
-const tabela = (o: Record<string, number[]>) => `{${Object.entries(o).map(([k, v]) => `'${k}': [${v.join(', ')}]`).join(', ')}}`;
+/**
+ * Preço acumulado de cada nível. Nível que não existe cai em null ou fora da lista: a soma dá erro e a gravação é
+ * recusada. Assim a tabela também confere os níveis, e sobra espaço no limite de 1.000 contas por gravação.
+ */
+const precos = (v: number[], minimo: number) => `[${v.map((x, nivel) => (nivel < minimo ? 'null' : x)).join(', ')}]`;
 const c = LIMITES.corrida;
 
 /** Regras do banco, escritas a partir da configuração do jogo. `npm run regras` atualiza o arquivo. */
@@ -21,33 +24,29 @@ service cloud.firestore {
     function novo() { return request.resource.data; }
     function antes() { return resource.data; }
     function inteiro(v, ate) { return v is int && v >= 0 && v <= ate; }
-    function nivel(v, de, ate) { return v is int && v >= de && v <= ate; }
     function doc(caminho) { return getAfter(/databases/$(db)/documents/$(caminho[0])/$(caminho[1])).data; }
 
     // ---------- Progresso: moedas e compras ----------
 
     function progressoValido(p) {
       return p.versao == 1 && p.keys().hasOnly(['versao', 'moedas', 'coracoes', 'personagem', 'personagens', 'arma', 'armas', 'cartas', 'motos', 'moto', 'itens', 'recorde'])
-        && inteiro(p.moedas, 9999999) && inteiro(p.coracoes, 9999999) && inteiro(p.motos, 9999999) && nivel(p.moto, 1, ${NIVEL_MAXIMO_MOTO})
+        && inteiro(p.moedas, 9999999) && inteiro(p.coracoes, 9999999) && inteiro(p.motos, 9999999)
         && p.personagens.keys().hasOnly(${ids(PERSONAGENS)}) && p.personagem in ${ids(PERSONAGENS)} && p.personagens[p.personagem] == true
         && p.armas.keys().hasOnly(${ids(ARMAS)}) && p.arma in ${ids(ARMAS)} && p.armas[p.arma] > 0
-        && ${ARMAS.map((a) => `nivel(p.armas['${a.id}'], ${a.preco === 0 ? 1 : 0}, ${NIVEL_MAXIMO})`).join(' && ')}
         && p.cartas.keys().hasOnly(${ids(CARTAS)})
-        && ${CARTAS.map((x) => `nivel(p.cartas['${x.id}'], 1, ${NIVEL_MAXIMO_CARTA})`).join(' && ')}
         // Contas de antes dos itens não têm este campo: valem nível 1.
-        && p.get('itens', {}).keys().hasOnly(${ids(ITENS)}) && ${ITENS.map((i) => `nivel(item(p, '${i.id}'), 1, ${NIVEL_MAXIMO_ITEM})`).join(' && ')}
+        && p.get('itens', {}).keys().hasOnly(${ids(ITENS)})
         && p.recorde.keys().hasOnly(['distancia', 'mortes', 'bosses']) && inteiro(p.recorde.distancia, 99999999) && inteiro(p.recorde.mortes, 99999999) && inteiro(p.recorde.bosses, 99999999);
     }
-    function item(p, id) { return p.get('itens', {}).get(id, 1); }
-    // Quanto vale tudo que a pessoa tem.
-    function itens(p) { let t = ${tabela(CUSTOS.itens)}; return ${ITENS.map((i) => `t['${i.id}'][item(p, '${i.id}')]`).join(' + ')}; }
+    // Quanto vale tudo que a pessoa tem. Nível inválido cai em null ou fora da lista, e a gravação é recusada.
+    function itens(p) { let q = p.get('itens', {}); return ${ITENS.map((i) => `${precos(CUSTOS.itens[i.id]!, 1)}[q.get('${i.id}', 1)]`).join(' + ')}; }
     function gente(p) { return ${PERSONAGENS.map((x) => `(p.personagens['${x.id}'] == true ? ${CUSTOS.personagens[x.id]} : 0)`).join(' + ')}; }
-    function armas(p) { let t = ${tabela(CUSTOS.armas)}; return ${ARMAS.map((a) => `t['${a.id}'][p.armas['${a.id}']]`).join(' + ')}; }
-    function cartas(p) { let t = [${CUSTOS.carta.join(', ')}]; return ${CARTAS.map((x) => `t[p.cartas['${x.id}']]`).join(' + ')}; }
+    function armas(p) { return ${ARMAS.map((a) => `${precos(CUSTOS.armas[a.id]!, a.preco === 0 ? 1 : 0)}[p.armas['${a.id}']]`).join(' + ')}; }
+    function cartas(p) { let t = ${precos(CUSTOS.carta, 1)}; return ${CARTAS.map((x) => `t[p.cartas['${x.id}']]`).join(' + ')}; }
     function estoque(p) { return (p.coracoes > ${CORACOES.iniciais} ? (p.coracoes - ${CORACOES.iniciais}) * ${CUSTOS.coracao} : 0) + (p.motos > ${MOTOS.iniciais} ? (p.motos - ${MOTOS.iniciais}) * ${CUSTOS.motoEmEstoque} : 0); }
     function patrimonio(p) {
       let g = gente(p);
-      return p.moedas + (g > ${CUSTOS.brinde} ? g - ${CUSTOS.brinde} : 0) + [${CUSTOS.moto.join(', ')}][p.moto] + armas(p) + cartas(p) + itens(p) + estoque(p);
+      return p.moedas + (g > ${CUSTOS.brinde} ? g - ${CUSTOS.brinde} : 0) + ${precos(CUSTOS.moto, 1)}[p.moto] + armas(p) + cartas(p) + itens(p) + estoque(p);
     }
 
     match /jogadores/{uid} {
