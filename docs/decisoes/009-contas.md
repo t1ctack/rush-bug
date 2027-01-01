@@ -37,6 +37,13 @@ As regras saem de `firebase/regras.ts`, que lê os mesmos preços e limites do j
 - Jogando em dois aparelhos, vale o que está no servidor, mais as moedas das corridas que ainda não tinham subido.
 - Apelido de 3 a 16 letras sem acento, números ou `_`.
 
+## Uma aba por vez
+
+Cada aba guarda o progresso na memória. Com duas abertas, a esquecida gravava o saldo velho por cima do novo.
+
+- **Só a última aba aberta grava** (`src/dados/vez.ts`). A outra salva o que tem, para e mostra um aviso. No meio de uma corrida, a aba nova pergunta antes.
+- **Sem nada para enviar, vale o servidor.** Ao abrir e ao voltar para a aba, o jogo busca a conta de novo. Assim um aparelho desatualizado se conserta sozinho.
+
 ## Apelido
 
 - **Um dono por nome.** `Ana`, `ANA` e `ana` são o mesmo nome. Quem confere é o banco, então não dá para burlar pelo navegador.

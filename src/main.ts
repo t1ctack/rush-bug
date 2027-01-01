@@ -9,6 +9,7 @@ import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, salvar }
 import { ehAdm } from './config/adm';
 import { FIREBASE } from './config/conta';
 import { Conta, temConta } from './dados/conta';
+import { pegarVez } from './dados/vez';
 import { encher, lerTeste, salvarTeste } from './dados/teste';
 import { ouvirTeclado, type Comando } from './input/teclado';
 import { ouvirToque, type Giro } from './input/toque';
@@ -39,6 +40,33 @@ const num = (v: number) => Math.floor(v).toLocaleString('pt-BR');
 const jogo = el('jogo');
 const celular = matchMedia('(pointer: coarse)').matches;
 const prefs = lerPreferencias();
+/** O jogo terminou de montar. */
+let pronto = false;
+/** Aviso por cima de tudo, com um botão. */
+function avisoDeAba(titulo: string, texto: string): Promise<void> {
+  const s = document.createElement('section');
+  s.className = 'painel centro falha outra-aba';
+  s.setAttribute('role', 'alert');
+  s.innerHTML = `<h2>${titulo}</h2><p>${texto}</p><button type="button" class="principal">Jogar aqui</button>`;
+  jogo.append(s);
+  // Antes de o jogo montar, a área dele ainda não tem tamanho.
+  if (!pronto) jogo.style.inset = '0';
+  return new Promise((ok) => { s.querySelector('button')!.addEventListener('click', () => { s.remove(); jogo.style.removeProperty('inset'); ok(); }); });
+}
+await pegarVez({
+  ocupada: () => pronto && (['abertura', 'correndo', 'caindo', 'pausa', 'cartas', 'reviver'].includes(tela) || (tela === 'config' && voltarDaConfig === 'pausa')),
+  ceder: () => {
+    if (pronto) {
+      encerrar();
+      salvar(real);
+      conta.parar();
+      cena.renderer.setAnimationLoop(null);
+      som.dormir(true);
+    }
+    void avisoDeAba('O jogo continuou em outra aba', 'Seu progresso está salvo. Só uma aba joga por vez, para nada se misturar.').then(() => location.reload());
+  },
+  perguntar: () => avisoDeAba('Tem uma corrida em outra aba', 'Só uma aba joga por vez. Se continuar aqui, a corrida de lá termina e as moedas dela são salvas.'),
+});
 /** O progresso de verdade. O jogo usa `progresso`, que no modo teste do ADM aponta para outro. */
 const real = ler();
 let progresso = real;
@@ -743,7 +771,7 @@ el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<bu
 todos('[data-primeiro]').forEach((b) => b.addEventListener('click', () => considerar(b.dataset.primeiro as IdPersonagem)));
 todos('[data-icone]').forEach((s) => { s.outerHTML = icone(s.dataset.icone as 'moeda'); });
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } som.dormir(document.hidden); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pausar(); depositar(); } else if (tela === 'menu') void conta.conferir(); som.dormir(document.hidden); });
 window.addEventListener('blur', pausar);
 window.addEventListener('resize', ajustarTela);
 window.addEventListener('contextmenu', (ev) => { if (celular || tela === 'correndo') ev.preventDefault(); });
@@ -759,6 +787,7 @@ cena.irParaEsquina();
 if (real.recorde.distancia > 0) prefs.tutorial = true;
 if (jaEscolheu(progresso)) { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); } else { considerar('menino'); mostrar('escolha'); }
 cena.renderer.setAnimationLoop(quadro);
+pronto = true;
 guardarNoAparelho();
 desenharAtalho();
 // Só quem já entrou neste aparelho reconecta sozinho.

@@ -1,3 +1,4 @@
+import { minhaVez } from './vez';
 import { ARMAS, NIVEL_MAXIMO, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, type IdCarta } from '../config/cartas';
 import { NIVEL_MAXIMO_MOTO } from '../config/moto';
@@ -54,4 +55,4 @@ export function lerTeste(): Teste {
   } catch { /* começa com tudo */ }
   return { ligado: true, progresso: tudoNoMaximo() };
 }
-export function salvarTeste(t: Teste): void { try { localStorage.setItem(CHAVE, JSON.stringify(t)); } catch { /* vale só nesta visita */ } }
+export function salvarTeste(t: Teste): void { if (!minhaVez()) return; try { localStorage.setItem(CHAVE, JSON.stringify(t)); } catch { /* vale só nesta visita */ } }

@@ -3,6 +3,7 @@ import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta, type IdCarta } from '../confi
 import { CORACOES, MOTOS } from '../config/loja';
 import { NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, precoDoResgate, type IdPersonagem } from '../config/personagens';
+import { minhaVez } from './vez';
 
 export interface Recorde { distancia: number; mortes: number; bosses: number }
 
@@ -64,6 +65,7 @@ export function ler(): Progresso {
   try { return interpretar(localStorage.getItem(CHAVE)); } catch { return progressoInicial(); }
 }
 export function salvar(p: Progresso): void {
+  if (!minhaVez()) return;
   try { localStorage.setItem(CHAVE, JSON.stringify(p)); } catch { /* sem armazenamento: vale só nesta visita */ }
 }
 

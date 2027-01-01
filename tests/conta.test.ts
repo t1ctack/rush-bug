@@ -148,6 +148,34 @@ describe('conta', () => {
     expect(c().perfil).toMatchObject({ apelido: 'Nova', corridas: 1 });
   });
 
+  it('uma aba velha gravou por cima do aparelho: ao abrir, vale o servidor', async () => {
+    const a = await cadastrado(100);
+    correr(a, 500); a.conta.terminou(); await a.conta.enviar();
+    // A aba esquecida ainda tinha 100 moedas na memória.
+    a.d.gravar('p', JSON.stringify({ ...a.progresso, moedas: 100, recorde: { distancia: 0, mortes: 0, bosses: 0 } }));
+    const b = aparelho(nuvem, a.guardado);
+    expect(b.progresso.moedas).toBe(100);
+    await b.ligar();
+    expect(b.progresso.moedas).toBe(600);
+    b.conta.mexeu(); await b.conta.enviar();
+    expect(nuvem.contas.get('ana')!.jogador.progresso.moedas).toBe(600);
+  });
+  it('compra feita antes de a conta responder não se perde', async () => {
+    const a = await cadastrado(1000);
+    const b = aparelho(nuvem, new Map(a.guardado));
+    comprarCoracoes(b.progresso, 0); b.conta.mexeu();
+    await b.ligar(); await b.conta.enviar();
+    expect(nuvem.contas.get('ana')!.jogador.progresso).toMatchObject({ coracoes: 11 });
+  });
+  it('a aba que perdeu a vez não envia mais nada', async () => {
+    const a = await cadastrado(0);
+    correr(a, 50); a.conta.terminou(); a.conta.parar(); await a.conta.enviar();
+    expect(nuvem.contas.get('ana')!.feitas).toHaveLength(0);
+    const b = aparelho(nuvem, a.guardado); await b.ligar(); await b.conta.enviar();
+    expect(nuvem.contas.get('ana')!.feitas).toHaveLength(1);
+    expect(b.progresso.moedas).toBe(50);
+  });
+
   it('progresso absurdo começa do zero na conta', async () => {
     const a = await cadastrado(9_000_000);
     expect(a.progresso.moedas).toBe(0);

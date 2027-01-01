@@ -3,6 +3,7 @@ import { PRECO_DO_APELIDO } from '../config/loja';
 import type { IdPersonagem } from '../config/personagens';
 import { Recusado, SemMoedas, type Cadastro, type Nuvem, type Perfil } from '../nuvem/tipos';
 import type { Partida } from '../sim/partida';
+import { minhaVez } from './vez';
 import { interpretar, jaEscolheu, progressoInicial, type Progresso } from './progresso';
 
 export type EstadoDaConta = 'fora' | 'carregando' | 'sem-apelido' | 'dentro';
@@ -14,7 +15,7 @@ export interface Deposito { ler(chave: string): string | null; gravar(chave: str
 const CHAVE = 'rushbug:conta', VISITANTE = 'rushbug:visitante', FILA_MAXIMA = 60;
 export const noNavegador: Deposito = {
   ler: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  gravar: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sem armazenamento */ } },
+  gravar: (k, v) => { if (!minhaVez()) return; try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sem armazenamento */ } },
 };
 /** Já entrou neste aparelho? Só nesse caso o jogo carrega o serviço de contas logo na abertura. */
 export const temConta = (d: Deposito = noNavegador) => d.ler(CHAVE) !== null;
@@ -41,6 +42,7 @@ export class Conta {
   private enviando: Promise<void> | null = null;
   private relogio: ReturnType<typeof setTimeout> | undefined;
   private tentativas = 0;
+  private conferido = 0;
 
   /** `mudou(trocouProgresso)`: algo para redesenhar. */
   constructor(private readonly progresso: Progresso, private readonly guardar: () => void, private readonly mudou: (trocouProgresso: boolean) => void, private readonly deposito: Deposito = noNavegador, private readonly espera = 1500) {
@@ -55,6 +57,14 @@ export class Conta {
     nuvem.aoMudar((uid) => { void this.trocou(uid); });
   }
   get ligada(): boolean { return this.nuvem !== null; }
+  private get temPendencia(): boolean { const p = this.pend; return !!p && (p.sujo || p.atual !== null || p.fila.length > 0); }
+  /** A aba voltou para a frente: a pessoa pode ter jogado em outro aparelho. */
+  async conferir(): Promise<void> {
+    if (this.estado !== 'dentro' || this.enviando || this.temPendencia || Date.now() - this.conferido < 20_000) return;
+    await this.abrir();
+  }
+  /** Outra aba assumiu: esta não envia mais nada. O que faltava está salvo no aparelho, e ela envia. */
+  parar(): void { clearTimeout(this.relogio); this.nuvem = null; }
   get pendentes(): number { return this.pend?.fila.length ?? 0; }
 
   private anotar(): void { this.deposito.gravar(CHAVE, this.pend ? JSON.stringify(this.pend) : null); }
@@ -87,7 +97,7 @@ export class Conta {
     let c: Cadastro | null;
     try { c = await nuvem.carregar(uid); } catch { if (this.uid === uid) this.caiu(() => this.abrir()); return; }
     if (this.uid !== uid) return;
-    this.semConexao = false; this.tentativas = 0;
+    this.semConexao = false; this.tentativas = 0; this.conferido = Date.now();
     if (!c) { this.confirmado = null; this.estado = 'sem-apelido'; this.mudou(false); return; }
     const daqui = this.pend?.uid === uid;
     this.confirmado = c;
@@ -98,7 +108,8 @@ export class Conta {
       this.pend = { uid, rev: c.jogador.rev, sujo: false, fila: [], atual: null };
       this.trocarProgresso(c.jogador.progresso);
       trocou = true;
-    } else if (this.pend!.rev !== c.jogador.rev) { this.voltarAoServidor(); trocou = true; }
+      // Sem nada para enviar, o servidor é que está certo, mesmo que o aparelho diga outra coisa.
+    } else if (this.pend!.rev !== c.jogador.rev || !this.temPendencia) { this.voltarAoServidor(); trocou = true; }
     this.anotar();
     this.estado = 'dentro';
     this.mudou(trocou);

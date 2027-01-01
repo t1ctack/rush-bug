@@ -219,7 +219,7 @@ p.aviso { font-size: 16px; color: #ffb3c0 !important; } p.aviso.bom { color: #7d
 .partidas { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .partidas :is(th, td) { padding: 7px 10px; text-align: right; font-size: 16px; border-bottom: 1px solid #ffffff1f; } .partidas th { color: #b9b4ea; font-weight: 500; font-size: 14px; } .partidas :is(th, td):first-child { text-align: left; padding-left: 0; }
 .perigo { border-color: #ff8a9d; color: #ffb3c0; } .acoes { display: flex; flex-wrap: wrap; gap: 10px; } .segundo:disabled { opacity: .5; cursor: wait; } .principal:disabled { opacity: .6; cursor: wait; }
 .estreito .colocados button { gap: 10px; padding: 4px 10px; } .estreito .partidas .some { display: none; } .estreito .atalhos { flex-wrap: nowrap; gap: 6px; width: 100%; } .estreito .atalhos button { flex: 1 1 auto; min-width: 0; padding: 6px 9px; font-size: 16px; } .estreito .atalhos :not(#abrir-conta) { flex-shrink: 0; } .baixo .recado { gap: 8px; } .baixo .recado h3 { font-size: 30px; }
-.falha { display: flex; flex-direction: column; background: #1b1846; } .falha p { max-width: 38ch; }
+.falha { display: flex; flex-direction: column; background: #1b1846; } .falha p { max-width: 38ch; } .outra-aba { position: absolute; inset: 0; z-index: 50; }
 
 /* Tutorial */
 #licao, #gesto, #pular-tutorial { position: absolute; visibility: hidden; }
