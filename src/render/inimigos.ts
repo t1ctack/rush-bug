@@ -8,8 +8,8 @@ import { amortecer, Copias, limitar, materialTraco } from './pecas';
 import { materialCenario } from './saopaulo';
 
 /** Modelos em blender/criaturas.py: sucata de videogame antigo que a gosma pôs de pé. */
-const BRANCO = new THREE.Color(1, 1, 1), FERIDO = new THREE.Color(3.4, 2.8, 3), AVISO = new THREE.Color(1.9, 0.75, 0.85);
-const MAXIMO = 10;
+const BRANCO = new THREE.Color(1, 1, 1), FERIDO = new THREE.Color(3.4, 2.8, 3), AVISO = new THREE.Color(1.9, 0.75, 0.85), TONTO = new THREE.Color(0.55, 0.8, 1.5);
+const MAXIMO = 14;
 
 export class Inimigos {
   readonly grupo = new THREE.Group();
@@ -32,8 +32,8 @@ export class Inimigos {
     this.tipos = { drone: criar('drone'), cursor: criar('cursor'), monitor: criar('monitor') };
     this.helices = new Copias(peca('helice'), corpo, MAXIMO * 2);
     const barra = new THREE.BoxGeometry(1, 0.12, 0.02).translate(0.5, 0, 0);
-    this.fundoVida = new Copias(barra, new THREE.MeshBasicMaterial({ color: 0x17142c }), 12);
-    this.vida = new Copias(barra, new THREE.MeshBasicMaterial({ color: CORES.desviar }), 12);
+    this.fundoVida = new Copias(barra, new THREE.MeshBasicMaterial({ color: 0x17142c }), MAXIMO);
+    this.vida = new Copias(barra, new THREE.MeshBasicMaterial({ color: CORES.desviar }), MAXIMO);
     this.grupo.add(this.helices.malha, this.fundoVida.malha, this.vida.malha);
   }
 
@@ -60,10 +60,13 @@ export class Inimigos {
       // Encolhe para trás, junta força e avança: dá para ler o golpe pela silhueta.
       rx += Math.sin(perto * Math.PI) * -0.35 + Math.max(0, perto - 0.8) * 1.6;
     }
+    // Travado pela pistola: pende para o lado, azulado, sem atacar.
+    const tonto = t < i.tonto;
+    if (tonto) { rz += 0.45 + Math.sin(tempo * 9 + i.id) * 0.18; rx += 0.25; }
     const e = (i.tipo === 'monitor' ? 1.3 : 1.45) * (1 + perto * 0.12);
     const mergulho = i.z < 12 ? piso * (1 - Math.max(0, i.z) / 12) : 0;
     const x = i.x + treme, y = i.y + mergulho + balanco * 0.06;
-    const cor = t - i.ferido < 0.09 ? FERIDO : a && Math.floor(tempo * 14) % 2 ? AVISO : BRANCO;
+    const cor = t - i.ferido < 0.09 ? FERIDO : tonto ? TONTO : a && Math.floor(tempo * 14) % 2 ? AVISO : BRANCO;
     for (const c of this.tipos[i.tipo]) c.tingir(c.por(x, y, -i.z, e, e, e, rx, ry, rz), cor);
     if (i.tipo === 'drone') {
       this.giro.set(rx, ry, rz);

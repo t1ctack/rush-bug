@@ -12,23 +12,27 @@ service cloud.firestore {
     // ---------- Progresso: moedas e compras ----------
 
     function progressoValido(p) {
-      return p.versao == 1 && p.keys().hasOnly(['versao', 'moedas', 'coracoes', 'personagem', 'personagens', 'arma', 'armas', 'cartas', 'motos', 'moto', 'recorde'])
+      return p.versao == 1 && p.keys().hasOnly(['versao', 'moedas', 'coracoes', 'personagem', 'personagens', 'arma', 'armas', 'cartas', 'motos', 'moto', 'itens', 'recorde'])
         && inteiro(p.moedas, 9999999) && inteiro(p.coracoes, 9999999) && inteiro(p.motos, 9999999) && nivel(p.moto, 1, 5)
         && p.personagens.keys().hasOnly(['menino', 'menina']) && p.personagem in ['menino', 'menina'] && p.personagens[p.personagem] == true
         && p.armas.keys().hasOnly(['pistola', 'rajada', 'canhao']) && p.arma in ['pistola', 'rajada', 'canhao'] && p.armas[p.arma] > 0
         && nivel(p.armas['pistola'], 1, 5) && nivel(p.armas['rajada'], 0, 5) && nivel(p.armas['canhao'], 0, 5)
         && p.cartas.keys().hasOnly(['tiro-duplo', 'recarga-rapida', 'escudo', 'ima', 'perfurante', 'coracao-extra'])
         && nivel(p.cartas['tiro-duplo'], 1, 5) && nivel(p.cartas['recarga-rapida'], 1, 5) && nivel(p.cartas['escudo'], 1, 5) && nivel(p.cartas['ima'], 1, 5) && nivel(p.cartas['perfurante'], 1, 5) && nivel(p.cartas['coracao-extra'], 1, 5)
+        // Contas de antes dos itens não têm este campo: valem nível 1.
+        && p.get('itens', {}).keys().hasOnly(['jetpack']) && nivel(item(p, 'jetpack'), 1, 5)
         && p.recorde.keys().hasOnly(['distancia', 'mortes', 'bosses']) && inteiro(p.recorde.distancia, 99999999) && inteiro(p.recorde.mortes, 99999999) && inteiro(p.recorde.bosses, 99999999);
     }
+    function item(p, id) { return p.get('itens', {}).get(id, 1); }
     // Quanto vale tudo que a pessoa tem.
+    function itens(p) { let t = {'jetpack': [0, 0, 800, 2800, 7000, 15000]}; return t['jetpack'][item(p, 'jetpack')]; }
     function gente(p) { return (p.personagens['menino'] == true ? 3000 : 0) + (p.personagens['menina'] == true ? 3000 : 0); }
     function armas(p) { let t = {'pistola': [0, 0, 600, 2100, 5300, 11300], 'rajada': [0, 2800, 3700, 5950, 10750, 19750], 'canhao': [0, 7000, 8200, 11200, 17600, 29600]}; return t['pistola'][p.armas['pistola']] + t['rajada'][p.armas['rajada']] + t['canhao'][p.armas['canhao']]; }
     function cartas(p) { let t = [0, 0, 500, 1700, 4300, 9300]; return t[p.cartas['tiro-duplo']] + t[p.cartas['recarga-rapida']] + t[p.cartas['escudo']] + t[p.cartas['ima']] + t[p.cartas['perfurante']] + t[p.cartas['coracao-extra']]; }
     function estoque(p) { return (p.coracoes > 10 ? (p.coracoes - 10) * 270 : 0) + (p.motos > 3 ? (p.motos - 3) * 400 : 0); }
     function patrimonio(p) {
       let g = gente(p);
-      return p.moedas + (g > 3000 ? g - 3000 : 0) + [0, 0, 700, 2400, 6000, 13000][p.moto] + armas(p) + cartas(p) + estoque(p);
+      return p.moedas + (g > 3000 ? g - 3000 : 0) + [0, 0, 700, 2400, 6000, 13000][p.moto] + armas(p) + cartas(p) + itens(p) + estoque(p);
     }
 
     match /jogadores/{uid} {

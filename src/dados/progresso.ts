@@ -1,5 +1,6 @@
 import { ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta, type IdCarta } from '../config/cartas';
+import { ITENS, NIVEL_MAXIMO_ITEM, precoDoItem, type IdItem } from '../config/itens';
 import { CORACOES, MOTOS } from '../config/loja';
 import { NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, precoDoResgate, type IdPersonagem } from '../config/personagens';
@@ -18,10 +19,12 @@ export interface Progresso {
   /** Nível de cada arma. 0 = ainda não comprou. */
   armas: Record<IdArma, number>;
   cartas: Record<IdCarta, number>;
-  /** Motos guardadas: cada voo gasta uma. */
+  /** Motos guardadas: cada uso gasta uma. */
   motos: number;
   /** Nível da bateria da moto. */
   moto: number;
+  /** Nível de cada item que aparece na pista. */
+  itens: Record<IdItem, number>;
   recorde: Recorde;
 }
 
@@ -34,6 +37,7 @@ export function progressoInicial(): Progresso {
     armas: { pistola: 1, rajada: 0, canhao: 0 },
     cartas: Object.fromEntries(CARTAS.map((c) => [c.id, 1])) as Record<IdCarta, number>,
     moto: 1,
+    itens: Object.fromEntries(ITENS.map((i) => [i.id, 1])) as Record<IdItem, number>,
     recorde: { distancia: 0, mortes: 0, bosses: 0 },
   };
 }
@@ -53,6 +57,7 @@ export function interpretar(texto: string | null): Progresso {
   for (const a of ARMAS) p.armas[a.id] = inteiro(s.armas?.[a.id], a.preco === 0 ? 1 : 0, NIVEL_MAXIMO, p.armas[a.id]);
   for (const c of CARTAS) p.cartas[c.id] = inteiro(s.cartas?.[c.id], 1, NIVEL_MAXIMO_CARTA, 1);
   p.moto = inteiro(s.moto, 1, NIVEL_MAXIMO_MOTO, 1);
+  for (const i of ITENS) p.itens[i.id] = inteiro(s.itens?.[i.id], 1, NIVEL_MAXIMO_ITEM, 1);
   for (const c of PERSONAGENS) p.personagens[c.id] = s.personagens?.[c.id] === true;
   // Só corre com quem é seu.
   p.personagem = PERSONAGENS.find((c) => c.id === s.personagem && p.personagens[c.id])?.id ?? PERSONAGENS.find((c) => p.personagens[c.id])?.id ?? p.personagem;
@@ -110,6 +115,11 @@ export function melhorarCarta(p: Progresso, id: IdCarta): boolean {
 export function melhorarMoto(p: Progresso): boolean {
   if (p.moto >= NIVEL_MAXIMO_MOTO || !pagar(p, precoDaMoto(p.moto))) return false;
   p.moto++;
+  return true;
+}
+export function melhorarItem(p: Progresso, id: IdItem): boolean {
+  if (p.itens[id] >= NIVEL_MAXIMO_ITEM || !pagar(p, precoDoItem(id, p.itens[id]))) return false;
+  p.itens[id]++;
   return true;
 }
 export function comprarCoracoes(p: Progresso, i: number): boolean {

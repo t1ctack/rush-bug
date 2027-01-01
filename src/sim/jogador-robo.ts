@@ -7,11 +7,12 @@ export class JogadorRobo {
   /** Conta passos, não segundos: assim o plano e a execução ficam alinhados. */
   private passos = 0;
   private espera = 0;
+  private aflito = 0;
+  /** Vezes em que passou 0,1 s inteiro sem achar saída em nenhum instante. */
   semSaida = 0;
   /** Motos que ele pode gastar. */
   motos = 0;
-  voos = 0;
-  quedas = 0;
+  usadas = 0;
 
   /** `pontaria`: chance de cada tiro mirar em alguém. `cadencia`: segundos entre cliques. */
   constructor(private readonly pontaria = 0.7, private readonly cadencia = 0.3, private proximoTiro = 0) {}
@@ -19,11 +20,14 @@ export class JogadorRobo {
   jogar(p: Partida, eventos: Evento[], efeitos: Efeito[]): void {
     const e = p.estado;
     if (p.fase === 'cartas') { p.escolherCarta(0); return; }
-    if (this.motos > 0 && p.podeVoar && p.decolar(efeitos)) { this.motos--; this.voos++; }
+    if (this.motos > 0 && p.montar(efeitos)) { this.motos--; this.usadas++; }
+    if (e.voando) return;
     if (this.passos++ % 12 === 0) {
       this.espera = Math.max(0, this.espera - 0.1);
       const saida = procurarSaida(e, p.pista, p.ataques, { reacao: this.espera, intervalo: 0.2, horizonte: 3.2, passo: 1 / 120, limite: 30000 });
-      if (!saida) this.semSaida++;
+      // Sem saída neste instante, olha de novo no passo seguinte, como uma pessoa faria.
+      if (saida) this.aflito = 0;
+      else { this.passos = 0; this.espera = Math.max(0, this.espera - 1 / 120 + 0.1); if (++this.aflito === 12) this.semSaida++; }
       const acao = saida?.[0];
       if (acao) { agir(e, acao, p.pista, eventos); this.espera = 0.2; }
     }

@@ -1,13 +1,14 @@
 import { armaNoNivel, ARMAS, NIVEL_MAXIMO, precoDaArma, type IdArma } from '../config/armas';
 import { CARTAS, forcaDa, NIVEL_MAXIMO_CARTA, precoDaCarta, RARIDADES, type IdCarta, type Raridade } from '../config/cartas';
 import { CORACOES, MOTOS } from '../config/loja';
-import { duracaoDoVoo, NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
+import { forcaDoItem, ITENS, NIVEL_MAXIMO_ITEM, precoDoItem, type IdItem } from '../config/itens';
+import { duracaoDaMoto, NIVEL_MAXIMO_MOTO, precoDaMoto } from '../config/moto';
 import { PERSONAGENS, RESGATE, type IdPersonagem } from '../config/personagens';
-import { comprarArma, comprarCoracoes, comprarMotos, melhorarCarta, melhorarMoto, resgatar, type Progresso } from '../dados/progresso';
+import { comprarArma, comprarCoracoes, comprarMotos, melhorarCarta, melhorarItem, melhorarMoto, resgatar, type Progresso } from '../dados/progresso';
 import { ajustar, tudoDoZero, tudoNoMaximo } from '../dados/teste';
 import { icone } from './icones';
 
-export type Aba = 'personagens' | 'armas' | 'moto' | 'cartas' | 'coracoes';
+export type Aba = 'personagens' | 'armas' | 'moto' | 'itens' | 'cartas' | 'coracoes';
 const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const niveis = (nivel: number, max: number) => `<span class="niveis" role="img" aria-label="Nível ${nivel} de ${max}">${Array.from({ length: max }, (_, i) => `<i${i < nivel ? ' class="cheio"' : ''}></i>`).join('')}</span>`;
 
@@ -28,6 +29,7 @@ export class Loja {
       else if (acao === 'arma') comprou = comprarArma(progresso, id as IdArma);
       else if (acao === 'carta') comprou = melhorarCarta(progresso, id as IdCarta);
       else if (acao === 'moto') comprou = melhorarMoto(progresso);
+      else if (acao === 'item') comprou = melhorarItem(progresso, id as IdItem);
       else if (acao === 'motos') comprou = comprarMotos(progresso, Number(id));
       else if (acao === 'coracoes') comprou = comprarCoracoes(progresso, Number(id));
       else if (acao === 'ajustar' && this.testando()) ajustar(progresso, id, b.dataset.passo === '1' ? 1 : -1);
@@ -55,7 +57,7 @@ export class Loja {
 
   desenhar(): void {
     const topo = this.alvo.scrollTop;
-    this.alvo.innerHTML = this.topoDoTeste() + (this.aba === 'personagens' ? this.personagens() : this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'cartas' ? this.cartas() : this.coracoes());
+    this.alvo.innerHTML = this.topoDoTeste() + (this.aba === 'personagens' ? this.personagens() : this.aba === 'armas' ? this.armas() : this.aba === 'moto' ? this.moto() : this.aba === 'itens' ? this.itens() : this.aba === 'cartas' ? this.cartas() : this.coracoes());
     this.alvo.scrollTop = topo;
   }
 
@@ -76,18 +78,28 @@ export class Loja {
       const nivel = p.armas[a.id], tem = nivel > 0, maximo = nivel >= NIVEL_MAXIMO;
       const agora = armaNoNivel(a.id, Math.max(1, nivel)), depois = tem && !maximo ? armaNoNivel(a.id, nivel + 1) : null;
       const linha = (nome: string, x: number, y: number | undefined, un = '') => `<div><dt>${nome}</dt><dd>${n(x)}${un}${y !== undefined && n(y) !== n(x) ? ` <em>${n(y)}${un}</em>` : ''}</dd></div>`;
-      return `<article class="${p.arma === a.id ? 'equipada' : ''}"><div class="desenho">${icone(a.id)}</div><div class="texto"><h3>${a.nome}</h3>${tem ? niveis(nivel, NIVEL_MAXIMO) : ''}<p>${a.descricao}</p>
-        <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Cooldown', agora.resfriamento, depois?.resfriamento, ' s')}</dl></div>
+      return `<article class="${p.arma === a.id ? 'equipada' : ''}"><div class="desenho">${icone(a.id)}</div><div class="texto"><h3>${a.nome}</h3>${tem ? niveis(nivel, NIVEL_MAXIMO) : ''}<p>${a.descricao}</p><ul class="lados"><li class="bom"><b>Vantagem</b> ${a.vantagem}</li><li class="ruim"><b>Desvantagem</b> ${a.desvantagem}</li></ul>
+        <dl>${linha('Dano', agora.dano, depois?.dano)}${linha('Pente', agora.pente, depois?.pente)}${linha('Cooldown', agora.resfriamento, depois?.resfriamento, ' s')}${agora.atordoa ? linha('Trava por', agora.atordoa, depois?.atordoa, ' s') : ''}</dl></div>
         <div class="acao">${!tem ? this.preco('arma', a.id, 'Comprar', a.preco) : `${maximo ? '<small>Nível máximo</small>' : this.preco('arma', a.id, 'Melhorar', precoDaArma(a.id, nivel))}${p.arma === a.id ? '<span class="emuso">Em uso</span>' : `<button type="button" class="segundo" data-acao="equipar" data-id="${a.id}">Usar</button>`}`}${this.passos(`arma:${a.id}`, tem ? `Nível ${nivel}` : 'Sem ela')}</div></article>`;
     }).join('');
   }
 
   private moto(): string {
     const nivel = this.progresso.moto, maximo = nivel >= NIVEL_MAXIMO_MOTO;
-    return `<p class="explica">Cada voo gasta uma moto. Elas acumulam sem limite e você chama quando quiser, menos na luta com o boss.</p>${MOTOS.pacotes.map((k, i) => `<article class="vida garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 moto' : `${k.quantos} motos`}</h3></div><div class="acao">${this.preco('motos', i, 'Comprar', k.preco)}</div></article>`).join('')}
-      <article class="garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>Bateria</h3>${niveis(nivel, NIVEL_MAXIMO_MOTO)}<p>Melhoria permanente: toda moto passa a voar por mais tempo.</p>
-      <dl><div><dt>Tempo de voo</dt><dd>${duracaoDoVoo(nivel)} s${maximo ? '' : ` <em>${duracaoDoVoo(nivel + 1)} s</em>`}</dd></div></dl></div>
+    return `<p class="explica">Em cima dela, a próxima batida quebra a moto e não você. Quando quebra ou descarrega, você fica 3 segundos sem levar dano. As moedas da pista valem o dobro, e ela funciona até no boss.</p>${MOTOS.pacotes.map((k, i) => `<article class="vida garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 moto' : `${k.quantos} motos`}</h3></div><div class="acao">${this.preco('motos', i, 'Comprar', k.preco)}</div></article>`).join('')}
+      <article class="garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>Bateria</h3>${niveis(nivel, NIVEL_MAXIMO_MOTO)}<p>Melhoria permanente: toda moto passa a durar mais.</p>
+      <dl><div><dt>Duração</dt><dd>${duracaoDaMoto(nivel)} s${maximo ? '' : ` <em>${duracaoDaMoto(nivel + 1)} s</em>`}</dd></div></dl></div>
       <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('moto', 'bateria', 'Melhorar', precoDaMoto(nivel))}${this.passos('moto:', `Nível ${nivel}`)}</div></article>`;
+  }
+
+  private itens(): string {
+    const p = this.progresso;
+    return `<p class="explica">Estes itens aparecem na pista: é só passar por cima. Melhorar aqui vale para sempre.</p>${ITENS.map((i) => {
+      const nivel = p.itens[i.id], maximo = nivel >= NIVEL_MAXIMO_ITEM;
+      return `<article class="garagem"><div class="desenho">${icone(i.id)}</div><div class="texto"><h3>${i.nome}</h3>${niveis(nivel, NIVEL_MAXIMO_ITEM)}<p>${i.descricao}</p>
+        <dl><div><dt>${i.medida}</dt><dd>${n(forcaDoItem(i.id, nivel))}${i.unidade}${maximo ? '' : ` <em>${n(forcaDoItem(i.id, nivel + 1))}${i.unidade}</em>`}</dd></div></dl></div>
+        <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('item', i.id, 'Melhorar', precoDoItem(i.id, nivel))}${this.passos(`item:${i.id}`, `Nível ${nivel}`)}</div></article>`;
+    }).join('')}`;
   }
 
   private cartas(): string {

@@ -128,7 +128,7 @@ export class Personagem {
     this.apontando = Math.max(0, this.apontando - dt * 3.4);
     this.inclina = amortecer(this.inclina, parado ? 0 : limitar((e.faixa * 2.3 - x) * 0.32, -0.42, 0.42), 24, dt);
     this.queda = e.vivo ? 0 : this.queda + dt;
-    const k = this.cena, m = this.virado;
+    const k = this.cena, m = this.virado, moto = e.moto && !e.voando && e.vivo && !parado;
     this.olha = amortecer(this.olha, k ? k.lado * (0.3 + k.susto * 0.3) : -0.12, 9, dt);
     this.mao.visible = !parado && e.vivo;
 
@@ -145,9 +145,9 @@ export class Personagem {
     // Susto: um salto para trás e o corpo tremendo.
     this.medo = k && parado && k.susto > 0 && !pego ? this.medo + dt : 0;
     const salto = this.medo > 0 ? Math.sin(Math.min(1, this.medo / 0.42) * Math.PI) * 0.3 : 0, treme = this.medo > 0.3 ? Math.sin(this.relogio * 47) * 0.012 : 0;
-    this.corpo.position.set(0, e.voando ? 0.24 : salto - pego * pego * 2.4, e.voando ? 0.12 : 0);
+    this.corpo.position.set(0, moto ? 0.24 : salto - pego * pego * 2.4, moto ? 0.12 : 0);
     this.corpo.position.x = treme;
-    this.corpo.rotation.set(e.voando ? -0.12 : this.medo > 0 ? 0.13 * limitar(this.medo * 5) : 0, -this.inclina * 0.7, this.encosta - this.inclina * (e.voando ? 1.1 : 0.85) + Math.sin(this.relogio * 30) * this.tranco * 0.05 + Math.sin(this.relogio * 26) * pego * 0.1);
+    this.corpo.rotation.set(moto ? -0.12 : e.voando ? -0.55 : this.medo > 0 ? 0.13 * limitar(this.medo * 5) : 0, -this.inclina * 0.7, this.encosta - this.inclina * (moto || e.voando ? 1.1 : 0.85) + this.deitado * 1.05 + Math.sin(this.relogio * 30) * this.tranco * 0.05 + Math.sin(this.relogio * 26) * pego * 0.1);
     this.corpo.scale.set(1 + s, 1 - s, 1 + s);
     this.boneco.updateMatrixWorld(true);
     this.mirarBraco(e.vivo && !parado ? limitar(this.apontando) : 0);
@@ -161,7 +161,7 @@ export class Personagem {
   /** Decide o quanto de cada animação aparece neste quadro. */
   private escolher(e: Estado, dt: number, parado: boolean): void {
     const k = this.cena, a = this.acoes, corrida: Clipe = 'correr';
-    const noAr = !e.noChao && !e.voando && e.vivo && !parado;
+    const moto = e.moto && !e.voando, noAr = !e.noChao && !e.voando && !moto && e.vivo && !parado;
     if (noAr && !this.estavaNoAr) {
       // De vez em quando o pulo vira um mortal, só pela graça.
       this.saltos++;
@@ -172,13 +172,15 @@ export class Personagem {
     let alvo: Clipe, pressa = 20;
     if (!e.vivo) { alvo = 'cair'; pressa = 26; } else if (parado && k && k.pego > 0) alvo = 'socorro';
     else if (parado && k && k.susto > 0) { alvo = this.medo < 0.34 ? 'susto' : 'recuar'; pressa = 16; }
-    else if (parado) { alvo = k?.fala ? 'falar' : 'encostar'; pressa = 5; } else if (e.voando) alvo = 'pilotar';
+    else if (parado) { alvo = k?.fala ? 'falar' : 'encostar'; pressa = 5; } else if (moto) alvo = 'pilotar'; else if (e.voando) alvo = 'pular';
     else if (e.deslize > 0) { alvo = 'deslizar'; pressa = 30; } else if (noAr) alvo = this.salto;
     else alvo = corrida;
 
     // O pulo segue a física: começo, meio e fim batem com a altura real.
     const d = AJUSTES.pulo.duracaoNoInicio, v0 = (4 * AJUSTES.pulo.altura) / d;
     if (noAr) { const p = limitar((v0 - e.vy) / (2 * v0)); for (const n of ['pular', 'mortal'] as const) a[n].time = a[n].getClip().duration * (n === 'mortal' ? limitar(p * 1.05, 0, 0.999) : 0.08 + p * 0.84); }
+    // No jetpack, o corpo fica parado no meio do pulo.
+    else if (e.voando) a.pular.time = a.pular.getClip().duration * (0.5 + Math.sin(this.relogio * 2.2) * 0.03);
     if (alvo === 'cair') a.cair.time = Math.min(a.cair.getClip().duration * 0.98, 0.2 + this.queda * 1.25); else a.cair.time = 0.2;
     if (alvo === 'susto') a.susto.time = Math.min(a.susto.getClip().duration * 0.98, a.susto.time + dt * 1.6); else a.susto.time = 0;
     a.levar.time = Math.min(a.levar.getClip().duration * 0.98, a.levar.time + dt);
@@ -239,6 +241,17 @@ export class Personagem {
     c.parent!.getWorldQuaternion(this.q3).invert();
     this.q3.multiply(alvo).multiply(this.repouso);
     this.ajustar(c, () => c.quaternion.slerp(this.q3, forca * (this.queda > 0 ? 0 : 1)));
+  }
+
+  private deitado = 0;
+  /** Acompanha a moto quando ela deita para passar por baixo. */
+  deitar(quanto: number): void { this.deitado = quanto; }
+  /** Encaixa um objeto nas costas, na pose deste quadro. */
+  nasCostas(o: THREE.Object3D): void {
+    this.grupo.updateMatrixWorld(true);
+    const espinha = this.ossos.get('spine_03')!;
+    espinha.getWorldQuaternion(o.quaternion).multiply(this.q6.copy(this.reto('spine_03')).invert());
+    o.position.setFromMatrixPosition(espinha.matrixWorld).add(this.v1.set(0, 0.02, -0.2).applyQuaternion(o.quaternion));
   }
 
   private readonly q1 = new THREE.Quaternion();

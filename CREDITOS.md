@@ -10,4 +10,4 @@
 
 A música "Não para" e todos os efeitos sonoros são originais e tocados por código (`src/audio`).
 
-Os personagens, as armas, os inimigos, o boss, a moto e o mapa São Paulo foram modelados para este jogo, por código, no [Blender](https://www.blender.org) (`blender/`). As pinturas nos muros são desenhos próprios. O mapa neon é feito por código em `src/render`. Não há texturas ou sons de terceiros.
+Os personagens, as armas, os inimigos, o boss, a moto, o jetpack e o mapa São Paulo foram modelados para este jogo, por código, no [Blender](https://www.blender.org) (`blender/`). As pinturas nos muros são desenhos próprios. O mapa neon é feito por código em `src/render`. Não há texturas ou sons de terceiros.

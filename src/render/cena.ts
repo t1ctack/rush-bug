@@ -3,9 +3,9 @@ import { AJUSTES } from '../config/ajustes';
 import type { IdArma } from '../config/armas';
 import { graficoDe, type Grafico, type Qualidade } from '../config/graficos';
 import type { IdPersonagem } from '../config/personagens';
-import { estadoInicial, type Estado, type Evento } from '../sim/corrida';
+import { estadoInicial, velocidadeDe, type Estado, type Evento } from '../sim/corrida';
 import type { Efeito, Partida, Ponto } from '../sim/partida';
-import { progresso, velocidadeEm } from '../sim/velocidade';
+import { progresso } from '../sim/velocidade';
 import { ABERTURA, ESQUINA, Esquina, falando, LUGAR } from './abertura';
 import { LOTE } from './cidade';
 import { Combate } from './combate';
@@ -17,7 +17,7 @@ import { Personagem } from './personagem';
 import { criarMapa, LUZES, type Mapa } from './mapas';
 import { Portal } from './portal';
 import { MAPAS, Roteiro, type IdMapa } from './roteiro';
-import { Ceu, Veiculo } from './voo';
+import { Itens, Jetpack, Veiculo } from './voo';
 
 const FAIXA_NEVOA = new THREE.Vector2(70, 178);
 
@@ -54,7 +54,9 @@ export class Cena {
   private readonly fragmentos = new Fragmentos();
   private gosma!: Gosma;
   private readonly veiculo = new Veiculo();
-  private readonly ceuObstaculos = new Ceu();
+  private readonly jetpack = new Jetpack();
+  private readonly itens = new Itens();
+  private deitada = 0;
   private readonly riscos: Copias;
   private readonly sombra: THREE.Mesh;
   private readonly sol = new THREE.DirectionalLight(0xffe2d2, 2.3);
@@ -96,7 +98,7 @@ export class Cena {
     this.sombra = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0x0d0b22, transparent: true, opacity: 0.5, depthWrite: false }));
     this.sombra.rotation.x = -Math.PI / 2;
     this.riscos = new Copias(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }), 40);
-    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.veiculo.grupo, this.ceuObstaculos.grupo, this.fragmentos.malha, this.riscos.malha);
+    this.cena.add(this.ceu(), this.boneco.grupo, this.amigo.grupo, this.inimigos.grupo, this.boss.grupo, this.combate.grupo, this.sombra, this.veiculo.grupo, this.jetpack.grupo, this.itens.grupo, this.fragmentos.malha, this.riscos.malha);
     this.montar();
   }
 
@@ -213,7 +215,7 @@ export class Cena {
       case 'explosao': this.fragmentos.faiscas(f.ponto.x, f.ponto.y, -f.ponto.z, 26, 11); this.treme = Math.max(this.treme, 0.35); break;
       case 'morte': this.fragmentos.explodir(f.ponto.x, f.ponto.y - 0.6, 34, -f.ponto.z, 1.25); this.treme = Math.max(this.treme, 0.3); break;
       case 'decolou': this.treme = 0.5; break;
-      case 'caiu': this.treme = 1.1; this.fragmentos.explodir(this.camX / 0.66, AJUSTES.voo.altitude + 1.5, 80, 0, 1.4); break;
+      case 'montou': this.treme = 0.3; break;
       case 'boss-morreu': this.boneco.comemorar(); for (let i = -2; i <= 2; i++) this.fragmentos.explodir(f.ponto.x + i * 0.9, f.ponto.y - 2 + Math.abs(i), 55, -f.ponto.z, 2.4); this.treme = 1.25; break;
       default:
     }
@@ -250,6 +252,7 @@ export class Cena {
       case 'tropecou': this.boneco.tropecar(); this.treme = 0.6; this.fragmentos.explodir(e.x, e.y, 22); break;
       case 'borda': this.treme = Math.max(this.treme, 0.16); break;
       case 'raspou': this.treme = Math.max(this.treme, 0.2); this.fragmentos.poeira(e.x, 4); break;
+      case 'moto-quebrou': this.treme = 1.1; this.fragmentos.explodir(e.x, e.y + 0.5, 80, 0, 1.4); break;
       case 'escudo':
       case 'renasceu': this.treme = 0.8; this.fragmentos.explodir(e.x, e.y, 40); break;
       case 'morreu': this.treme = 1; this.fragmentos.explodir(e.x, e.y); break;
@@ -290,13 +293,13 @@ export class Cena {
     const e = partida.estado;
     this.coresDoCeu.uTempo.value = this.tempo;
     const p = progresso(distancia);
-    const v = andando ? velocidadeEm(distancia) : 0;
+    const v = andando ? velocidadeDe(e) : 0;
 
     const tempo = this.calmo ? this.tempo * 0.25 : this.tempo;
     this.voo = amortecer(this.voo, e.voando ? 1 : 0, e.voando ? 3.6 : 4.2, dt);
     this.gosma.atualizar(this.base + distancia, tempo, dt, limitar(e.tropeco / 1.5), !e.vivo, this.voo < 0.85 && !menu);
-    this.ceuObstaculos.grupo.visible = !menu;
-    this.ceuObstaculos.atualizar(partida.pista.ceu, distancia, this.tempo);
+    this.itens.grupo.visible = !menu;
+    this.itens.atualizar(partida.pista.itens, distancia, this.tempo);
     this.combate.grupo.visible = !menu;
     this.piso = amortecer(this.piso, e.voando ? 0 : e.piso, 16, dt);
     this.combate.atualizar(partida, distancia, this.tempo, this.piso);
@@ -322,7 +325,12 @@ export class Cena {
     this.fragmentos.atualizar(dt, this.voo > 0.5 ? 0 : v);
     this.boneco.atualizar(e, x, y, dt, menu);
     this.boneco.grupo.position.y += ESQUINA.y * limitar((x - 3.6) / 0.3);
-    this.veiculo.atualizar(e.voando, x, y, this.boneco.inclinacao, partida.bateria, this.tempo);
+    const naMoto = e.moto && !e.voando && e.vivo && !menu;
+    this.deitada = amortecer(this.deitada, naMoto && e.deslize > 0 ? 1 : 0, 22, dt);
+    this.boneco.deitar(this.deitada);
+    this.veiculo.atualizar(naMoto, x, y, this.boneco.inclinacao, this.deitada, e.noChao ? 0 : limitar(e.vy / 12, -0.35, 0.35), partida.bateria, this.tempo);
+    this.jetpack.grupo.visible = e.voando && !menu;
+    if (e.voando) { this.boneco.nasCostas(this.jetpack.grupo); this.jetpack.atualizar(partida.restoDoVoo, this.tempo); }
     const pisoReal = e.voando ? 0 : e.piso;
     this.sombra.position.set(x, Math.max(pisoReal, this.boneco.grupo.position.y - y) + 0.03, 0);
     this.sombra.scale.setScalar(1 - limitar((y - pisoReal) / 1.75) * 0.45);
@@ -348,15 +356,15 @@ export class Cena {
     const s = m * m * (3 - 2 * m);
     this.golpe = amortecer(this.golpe, 0, 16, dt);
     // No céu a câmera acompanha o veículo; na rua, quase não sobe com o pulo.
-    const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 - 1.4) * this.voo;
+    const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 + 0.6) * this.voo;
     // Correndo: atrás e acima. No menu: de perto, com o personagem ao lado do texto.
-    const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 4.35 + r * 0.9 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 7.1 + r * 1.2 - this.golpe * 0.12);
+    const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 4.35 + r * 0.9 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 7.1 + r * 1.2 - this.golpe * 0.12 - this.voo * 1.5);
     // Na abertura o texto sai, e o quadro centraliza em quem vai correr.
     this.foco = amortecer(this.foco, this.abre >= 0 ? 1 : 0, 4, dt);
     const meio = LUGAR[this.escolhido].x * 0.62;
     const vitrine = this.b.set(ESQUINA.x + (-1.35 + r * 1.35) * (1 - this.foco) + meio * this.foco + Math.sin(w * 1.7) * t * 0.5, 1.62 + Math.sin(w * 2.3) * t * 0.5, 4.1 + r * 2);
     this.camera.position.copy(corrida).lerp(vitrine, s);
-    const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * (0.8 + this.voo * 0.2) + this.voo * 0.9, -7);
+    const olharCorrida = this.a.set(this.camX * 0.8, 0.95 - r * 0.2 + alto * (0.8 + this.voo * 0.2) + this.voo * 0.5, -7);
     const olharVitrine = this.b.set(ESQUINA.x + (-1.15 + r * 1.15) * (1 - this.foco) + meio * this.foco, 1.3 - r * 0.26, 0);
     this.camera.lookAt(olharCorrida.lerp(olharVitrine, s));
     this.camera.rotation.z += (-(x - this.camX / 0.66) * 0.012 + Math.sin(w * 1.1) * t * 0.05) * (1 - s);

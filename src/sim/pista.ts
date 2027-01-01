@@ -1,4 +1,5 @@
 import { AJUSTES } from '../config/ajustes';
+import type { IdItem } from '../config/itens';
 import { Aleatorio, seedPara } from './aleatorio';
 import { misturar, progresso, velocidadeEm } from './velocidade';
 
@@ -14,15 +15,9 @@ export interface Obstaculo {
 }
 
 export type Modo = 'obstaculos' | 'horda' | 'boss';
-/** Obstáculo do céu: quais faixas e quais alturas ele ocupa. */
-export interface ObstaculoDoCeu {
-  tipo: 'outdoor' | 'onibus' | 'ponte' | 'torre';
-  inicio: number;
-  fim: number;
-  faixas: [boolean, boolean, boolean];
-  niveis: [boolean, boolean, boolean];
-}
 export interface Moeda { s: number; x: number; y: number; pega: boolean }
+/** Algo para pegar correndo, no chão de uma faixa livre. */
+export interface ItemNaPista { id: IdItem; s: number; faixa: Faixa; pego: boolean }
 
 /** 'subida' é uma rampa com plataformas; 'degrau' é uma plataforma sem rampa. */
 type Casa = 'baixo' | 'alto' | 'bloco' | 'longo' | 'subida' | 'degrau' | null;
@@ -67,8 +62,9 @@ const INDICES = [0, 1, 2] as const;
 export class Pista {
   readonly obstaculos: Obstaculo[] = [];
   readonly moedas: Moeda[] = [];
-  /** Só existe durante um voo. */
-  ceu: ObstaculoDoCeu[] = [];
+  readonly itens: ItemNaPista[] = [];
+  /** Esperando um lugar livre entre duas linhas. */
+  private pedido: IdItem | null = null;
   private voos = 0;
   /** Vale para as próximas linhas criadas. Na horda e no boss a pista fica mais folgada. */
   modo: Modo = 'obstaculos';
@@ -104,6 +100,12 @@ export class Pista {
     }
   }
 
+  /** Depois que a velocidade estabiliza, as linhas continuam se aproximando, bem devagar. */
+  private aperto(s: number): number {
+    const a = AJUSTES.pista.aperto;
+    return 1 - a.quanto * (1 - Math.exp(-Math.max(0, s - a.desde) / a.metros));
+  }
+
   private criarLinha(): void {
     const { pista } = AJUSTES;
     const linhaAnterior = this.fimDaUltima;
@@ -112,7 +114,7 @@ export class Pista {
       this.fimDaUltima = this.ultima - 20;
     } else {
       const p = progresso(this.ultima);
-      let tempo = misturar(pista.respiroNoInicio, pista.respiroNoMaximo, p) * this.r.entre(0.92, 1.12) * pista.folga[this.modo];
+      let tempo = misturar(pista.respiroNoInicio, pista.respiroNoMaximo, p) * this.r.entre(0.92, 1.12) * pista.folga[this.modo] * this.aperto(this.ultima);
       if (--this.ateDescanso <= 0) {
         tempo *= pista.descanso;
         this.ateDescanso = this.r.inteiro(...pista.linhasAteDescanso);
@@ -125,42 +127,35 @@ export class Pista {
       const linha = this.sortear(progresso(s));
       const compridos = INDICES.map(() => this.r.entre(AJUSTES.obstaculo.longo.minimo, AJUSTES.obstaculo.longo.maximo));
       if (this.semObstaculo.some((n, i) => n >= 3 && linha[i] === null && this.livreEm(i, s))) continue;
-      if (this.aplicarSeJusta(linha, compridos, s)) { this.porMoedas(linhaAnterior, s); return; }
+      if (this.aplicarSeJusta(linha, compridos, s)) { this.porPedido(linhaAnterior, s); this.porMoedas(linhaAnterior, s); return; }
     }
     // Reserva: uma linha vazia é sempre justa.
     this.aplicarSeJusta([null, null, null], [0, 0, 0], s);
   }
 
-  /**
-   * Cria o trecho de céu de um voo. Entre uma linha e outra sempre dá tempo de ir de
-   * qualquer casa para qualquer outra, e sempre sobram pelo menos três casas livres.
-   */
-  criarCeu(de: number, ate: number): void {
-    const { voo, faixa } = AJUSTES;
-    const r = new Aleatorio(seedPara(this.seed, `ceu${this.voos++}`));
-    const uma = (i: number): [boolean, boolean, boolean] => [i === 0, i === 1, i === 2];
-    const menos = (i: number): [boolean, boolean, boolean] => [i !== 0, i !== 1, i !== 2];
-    const tudo = (): [boolean, boolean, boolean] => [true, true, true];
-    this.ceu = [];
-    let casa = [1, 1];
-    let anterior = de + velocidadeEm(de) * 1.2;
-    for (let s = de + velocidadeEm(de) * 2.3; s < ate;) {
-      const v = velocidadeEm(s), a = r.inteiro(0, 2), b = r.inteiro(0, 2), sorte = r.proximo();
-      const novos: ObstaculoDoCeu[] = [];
-      const por = (tipo: ObstaculoDoCeu['tipo'], comprimento: number, faixas: [boolean, boolean, boolean], niveis: [boolean, boolean, boolean]) => novos.push({ tipo, inicio: s, fim: s + comprimento, faixas, niveis });
-      if (sorte < 0.26) por('ponte', 2.6, tudo(), uma(b));
-      else if (sorte < 0.5) por('onibus', 7, menos(a), uma(b));
-      else if (sorte < 0.72) por('torre', 2.4, uma(a), tudo());
-      else if (sorte < 0.86) por('outdoor', 0.6, menos(a), menos(b));
-      else { por('torre', 2.4, uma(a), tudo()); por('onibus', 7, menos(a), uma(b)); }
-      this.ceu.push(...novos);
+  pedirItem(id: IdItem): void { this.pedido = id; }
+  /** O item fica no meio do vão, numa faixa que dá para alcançar e sem nada em cima. */
+  private porPedido(de: number, s: number): void {
+    const onde = s - 6;
+    const livres = INDICES.filter((i) => this.alcancavel[i] && this.ocupadaAte[i]! + 4 < onde && this.descidaAte[i]! < onde && !this.obstaculos.some((o) => o.faixa === i - 1 && o.fim > onde - 4 && o.inicio < onde + 3));
+    if (!this.pedido || onde < de + 5 || !livres.length) return;
+    this.itens.push({ id: this.pedido, s: onde, faixa: (this.rMoedas.escolher(livres) - 1) as Faixa, pego: false });
+    this.pedido = null;
+  }
+  tirarItens(): void { this.pedido = null; this.itens.length = 0; }
 
-      const livres: number[][] = [];
-      for (const f of INDICES) for (const n of INDICES) if (!novos.some((o) => o.faixas[f] && o.niveis[n])) livres.push([f, n]);
-      casa = r.escolher(livres);
-      for (let m = Math.max(anterior + 6, s - 11); m < s + 4; m += 1.7) this.porMoeda(m, (casa[0]! - 1) * faixa.largura, voo.altitude + casa[1]! * voo.alturaDoNivel + 0.7);
-      anterior = s;
-      s += v * voo.respiro * r.entre(0.9, 1.15);
+  /** Fileiras de moedas no céu. Cada uma leva de uma casa a outra, com tempo de sobra para acompanhar. */
+  criarCeu(de: number, ate: number): void {
+    const { voo, faixa } = AJUSTES, r = new Aleatorio(seedPara(this.seed, `ceu${this.voos++}`));
+    const passo = 2.2, n = voo.moedasPorFileira;
+    let f = 1, a = 1;
+    for (let s = de; s + n * passo < ate; s += voo.entreFileiras) {
+      const f1 = Math.min(2, Math.max(0, f + r.inteiro(-1, 1))), a1 = Math.min(2, Math.max(0, a + r.inteiro(-1, 1)));
+      for (let k = 0; k < n; k++) {
+        const t = Math.min(1, Math.max(0, (k - 2) / (n - 5))), q = t * t * (3 - 2 * t);
+        this.porMoeda(s + k * passo, (f + (f1 - f) * q - 1) * faixa.largura, voo.altitude + (a + (a1 - a) * q) * voo.alturaDoNivel + 0.7);
+      }
+      f = f1; a = a1;
     }
   }
 

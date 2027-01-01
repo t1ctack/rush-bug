@@ -9,10 +9,10 @@ const TEXTOS: Record<IdLicao, readonly [string, string, string, string]> = {
   desviar: ['desviar', 'Vermelho: desvie', 'Deslize para um lado livre.', 'Vá para um lado livre com A ou D.'],
   subir: ['subir', 'Verde: pode subir', 'Siga reto pela rampa e pegue as moedas.', 'Siga reto pela rampa e pegue as moedas.'],
   atirar: ['claro', 'Derrube os inimigos', 'Toque neles para atirar. Sem balas, a arma esfria e recarrega sozinha.', 'Mire com o mouse e clique. Sem balas, a arma esfria e recarrega sozinha.'],
-  voar: ['claro', 'Chame a moto', 'Toque no botão dela. Cada voo gasta uma moto, menos este.', 'Aperte E. Cada voo gasta uma moto, menos este.'],
-  ceu: ['claro', 'No céu são três alturas', 'Deslize para cima e para baixo.', 'W sobe e S desce.'],
+  moto: ['claro', 'Chame a moto', 'Toque no botão dela e siga reto: a moto quebra no seu lugar.', 'Aperte E e siga reto: a moto quebra no seu lugar.'],
+  jetpack: ['claro', 'Pegue o jetpack', 'Passe por cima dele. No céu são três alturas: deslize para cima e para baixo.', 'Passe por cima dele. No céu são três alturas: W sobe e S desce.'],
 };
-const TECLAS: Record<Gesto, string> = { esquerda: 'A', direita: 'D', pular: 'W', abaixar: 'S', atirar: 'Clique', voar: 'E' };
+const TECLAS: Record<Gesto, string> = { esquerda: 'A', direita: 'D', pular: 'W', abaixar: 'S', atirar: 'Clique', moto: 'E' };
 const GIRO: Partial<Record<Gesto, number>> = { esquerda: -90, direita: 90, pular: 0, abaixar: 180 };
 
 /** Mostra a lição atual e o gesto que falta. Só mexe na página quando algo muda. */

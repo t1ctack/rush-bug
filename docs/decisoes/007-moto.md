@@ -1,5 +1,7 @@
 # 007 · Moto como item de estoque
 
+> A moto deixou de voar e virou escudo na [decisão 011](011-itens-armas-e-dificuldade.md). Estoque, preços e bateria continuam como estão aqui.
+
 **Antes.** A moto carregava sozinha com o tempo e com os inimigos derrubados.
 
 **Agora.** Funciona como o coração: compra na loja, acumula sem limite e cada voo gasta uma. Substitui o que `003-voo-gosma-precos.md` diz sobre recarga.

@@ -2,6 +2,7 @@ import { ARMAS, NIVEL_MAXIMO } from '../src/config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA } from '../src/config/cartas';
 import { CUSTOS, LIMITES, PADRAO_DO_APELIDO } from '../src/config/limites';
 import { UID_DO_ADM } from '../src/config/adm';
+import { ITENS, NIVEL_MAXIMO_ITEM } from '../src/config/itens';
 import { CORACOES, MOTOS, PRECO_DO_APELIDO } from '../src/config/loja';
 import { NIVEL_MAXIMO_MOTO } from '../src/config/moto';
 import { PERSONAGENS } from '../src/config/personagens';
@@ -26,23 +27,27 @@ service cloud.firestore {
     // ---------- Progresso: moedas e compras ----------
 
     function progressoValido(p) {
-      return p.versao == 1 && p.keys().hasOnly(['versao', 'moedas', 'coracoes', 'personagem', 'personagens', 'arma', 'armas', 'cartas', 'motos', 'moto', 'recorde'])
+      return p.versao == 1 && p.keys().hasOnly(['versao', 'moedas', 'coracoes', 'personagem', 'personagens', 'arma', 'armas', 'cartas', 'motos', 'moto', 'itens', 'recorde'])
         && inteiro(p.moedas, 9999999) && inteiro(p.coracoes, 9999999) && inteiro(p.motos, 9999999) && nivel(p.moto, 1, ${NIVEL_MAXIMO_MOTO})
         && p.personagens.keys().hasOnly(${ids(PERSONAGENS)}) && p.personagem in ${ids(PERSONAGENS)} && p.personagens[p.personagem] == true
         && p.armas.keys().hasOnly(${ids(ARMAS)}) && p.arma in ${ids(ARMAS)} && p.armas[p.arma] > 0
         && ${ARMAS.map((a) => `nivel(p.armas['${a.id}'], ${a.preco === 0 ? 1 : 0}, ${NIVEL_MAXIMO})`).join(' && ')}
         && p.cartas.keys().hasOnly(${ids(CARTAS)})
         && ${CARTAS.map((x) => `nivel(p.cartas['${x.id}'], 1, ${NIVEL_MAXIMO_CARTA})`).join(' && ')}
+        // Contas de antes dos itens não têm este campo: valem nível 1.
+        && p.get('itens', {}).keys().hasOnly(${ids(ITENS)}) && ${ITENS.map((i) => `nivel(item(p, '${i.id}'), 1, ${NIVEL_MAXIMO_ITEM})`).join(' && ')}
         && p.recorde.keys().hasOnly(['distancia', 'mortes', 'bosses']) && inteiro(p.recorde.distancia, 99999999) && inteiro(p.recorde.mortes, 99999999) && inteiro(p.recorde.bosses, 99999999);
     }
+    function item(p, id) { return p.get('itens', {}).get(id, 1); }
     // Quanto vale tudo que a pessoa tem.
+    function itens(p) { let t = ${tabela(CUSTOS.itens)}; return ${ITENS.map((i) => `t['${i.id}'][item(p, '${i.id}')]`).join(' + ')}; }
     function gente(p) { return ${PERSONAGENS.map((x) => `(p.personagens['${x.id}'] == true ? ${CUSTOS.personagens[x.id]} : 0)`).join(' + ')}; }
     function armas(p) { let t = ${tabela(CUSTOS.armas)}; return ${ARMAS.map((a) => `t['${a.id}'][p.armas['${a.id}']]`).join(' + ')}; }
     function cartas(p) { let t = [${CUSTOS.carta.join(', ')}]; return ${CARTAS.map((x) => `t[p.cartas['${x.id}']]`).join(' + ')}; }
     function estoque(p) { return (p.coracoes > ${CORACOES.iniciais} ? (p.coracoes - ${CORACOES.iniciais}) * ${CUSTOS.coracao} : 0) + (p.motos > ${MOTOS.iniciais} ? (p.motos - ${MOTOS.iniciais}) * ${CUSTOS.motoEmEstoque} : 0); }
     function patrimonio(p) {
       let g = gente(p);
-      return p.moedas + (g > ${CUSTOS.brinde} ? g - ${CUSTOS.brinde} : 0) + [${CUSTOS.moto.join(', ')}][p.moto] + armas(p) + cartas(p) + estoque(p);
+      return p.moedas + (g > ${CUSTOS.brinde} ? g - ${CUSTOS.brinde} : 0) + [${CUSTOS.moto.join(', ')}][p.moto] + armas(p) + cartas(p) + itens(p) + estoque(p);
     }
 
     match /jogadores/{uid} {

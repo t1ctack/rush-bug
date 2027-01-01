@@ -13,7 +13,8 @@ const AJUDA: readonly (readonly [string, string])[] = [
   ['Fique longe da gosma', 'Bater de lado faz tropeçar, e ela chega perto. Dois tropeços seguidos, ou uma batida de frente, e você cai.'],
   ['Atire e recarregue', 'Inimigos derrubados soltam moedas e mantêm o combo. Acabou o pente, a arma esfria antes de voltar.'],
   ['Cada volta tem três partes', 'Obstáculos, horda e boss. Depois do boss você escolhe uma carta. Quem derrota o boss tem mais chance de carta rara.'],
-  ['Voe com a moto', 'Cada voo gasta uma moto, e na loja tem mais. No céu são três alturas; se bater ou a bateria acabar, você volta para a rua.'],
+  ['Use a moto de escudo', 'Ela leva a batida no seu lugar, até no boss, e as moedas valem o dobro. Cada uso gasta uma moto, e na loja tem mais.'],
+  ['Pegue o jetpack', 'Ele aparece na pista e leva você por cima de tudo, só com moedas no caminho.'],
   ['Corações salvam a corrida', 'Um coração continua de onde você parou. Na mesma corrida, o preço dobra a cada vez.'],
   ['Cada um tem uma vantagem', 'Luis carrega mais balas. Gabi aguenta duas batidas a mais. Resgate quem falta na loja, com moedas e corações.'],
 ];
@@ -70,7 +71,7 @@ export class Configuracoes {
   }
   private controles(): string {
     const pc = `<h3>No computador</h3>${linhas([[tecla('A', 'D'), 'trocar de faixa'], [tecla('W'), 'pular ou subir'], [tecla('S'), 'deslizar ou descer'], [tecla('Mouse'), 'mirar'], [tecla('Clique'), 'atirar'], [tecla('R'), 'recarregar'], [tecla('E'), 'chamar a moto'], [tecla('Esc'), 'pausar']])}`;
-    const toque = `<h3>No celular</h3>${linhas([['Deslize o dedo para os lados', 'trocar de faixa'], ['Deslize para cima', 'pular ou subir'], ['Deslize para baixo', 'deslizar ou descer'], ['Toque no inimigo', 'atirar'], ['Toque no ícone da moto', 'voar']])}
+    const toque = `<h3>No celular</h3>${linhas([['Deslize o dedo para os lados', 'trocar de faixa'], ['Deslize para cima', 'pular ou subir'], ['Deslize para baixo', 'deslizar ou descer'], ['Toque no inimigo', 'atirar'], ['Toque no ícone da moto', 'chamar a moto']])}
       ${this.celular ? `<h3>Posição do celular</h3>${this.opcoes('posicao', [['em-pe', 'Em pé', 'Dá para jogar com uma mão'], ['deitado', 'Deitado', 'Rua mais larga na tela']])}` : ''}`;
     return this.celular ? toque + pc : pc + toque;
   }

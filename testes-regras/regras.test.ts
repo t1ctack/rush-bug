@@ -3,9 +3,10 @@ import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimest
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { patrimonio, type Corrida } from '../src/config/limites';
 import { UID_DO_ADM } from '../src/config/adm';
+import { ITENS } from '../src/config/itens';
 import { PRECO_DO_APELIDO } from '../src/config/loja';
 import { Conta } from '../src/dados/conta';
-import { comprarCoracoes, escolherPrimeiro, progressoInicial } from '../src/dados/progresso';
+import { comprarCoracoes, escolherPrimeiro, melhorarItem, progressoInicial } from '../src/dados/progresso';
 import { NuvemFirebase } from '../src/nuvem/firebase';
 import { ApelidoEmUso, Recusado, SemMoedas, type Cadastro } from '../src/nuvem/tipos';
 
@@ -82,6 +83,19 @@ describe('caminho normal', () => {
   });
 });
 
+describe('itens da pista', () => {
+  it('conta de antes do jetpack continua valendo, e melhorar cobra o preço', async () => {
+    const leo = await pessoa('leo'), c = cadastro('Leo', 3000), { itens: _, ...antigo } = c.jogador.progresso;
+    await leo.n.criar(leo.uid, { ...c, jogador: { ...c.jogador, progresso: antigo as never } });
+    const lido = (await leo.n.carregar(leo.uid))!, p = { ...progressoInicial(), ...lido.jogador.progresso };
+    expect(melhorarItem(p, 'jetpack')).toBe(true);
+    await expect(leo.n.gravar(leo.uid, { ...lido.jogador, rev: lido.jogador.rev + 1, progresso: { ...p, moedas: 3000 } })).rejects.toBeInstanceOf(Recusado);
+    await leo.n.gravar(leo.uid, { ...lido.jogador, rev: lido.jogador.rev + 1, progresso: p });
+    expect((await leo.n.carregar(leo.uid))!.jogador.progresso).toMatchObject({ itens: { jetpack: 2 }, moedas: 3000 - ITENS[0]!.precos[0]! });
+    await leo.n.fechar();
+  });
+});
+
 describe('trapaças', () => {
   const atual = async () => (await ana.n.carregar(ana.uid))!;
   const mandar = async (k: Corrida, mexe: (d: ReturnType<typeof depois>) => void = () => {}) => { const d = depois(await atual(), k); mexe(d); await ana.n.gravar(ana.uid, d.jogador, { corrida: k, perfil: d.perfil }); };
@@ -91,7 +105,7 @@ describe('trapaças', () => {
   });
   it('moeda do nada, saldo negativo e item sem pagar', async () => {
     const c = await atual(), g = (p: object, j: object = {}) => ana.n.gravar(ana.uid, { ...c.jogador, rev: c.jogador.rev + 1, progresso: { ...c.jogador.progresso, ...p }, ...j });
-    for (const p of [{ moedas: 99_999 }, { moedas: -1 }, { coracoes: 500 }, { motos: 90 }, { armas: { pistola: 5, rajada: 5, canhao: 5 } }, { personagens: { menino: true, menina: true } }, { extra: 1 }]) await expect(g(p)).rejects.toBeInstanceOf(Recusado);
+    for (const p of [{ moedas: 99_999 }, { moedas: -1 }, { coracoes: 500 }, { motos: 90 }, { armas: { pistola: 5, rajada: 5, canhao: 5 } }, { personagens: { menino: true, menina: true } }, { itens: { jetpack: 5 } }, { itens: { jetpack: 0 } }, { itens: { jetpack: 1, outro: 1 } }, { extra: 1 }]) await expect(g(p)).rejects.toBeInstanceOf(Recusado);
     await expect(g({ moedas: 5000 }, { creditos: 99_999 })).rejects.toBeInstanceOf(Recusado);
     await expect(g({}, { rev: c.jogador.rev + 5 })).rejects.toBeInstanceOf(Recusado);
   });

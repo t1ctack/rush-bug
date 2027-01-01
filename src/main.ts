@@ -5,7 +5,7 @@ import { ARMAS } from './config/armas';
 import { cartaPorId, forcaDa, RARIDADES, SORTE } from './config/cartas';
 import { avaliarAparelho, descer, NOME_DA_QUALIDADE, type Qualidade } from './config/graficos';
 import { personagemPorId, PERSONAGENS, precoDoResgate, type IdPersonagem } from './config/personagens';
-import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, salvar } from './dados/progresso';
+import { escolherPrimeiro, gastarCoracoes, gastarMoto, jaEscolheu, ler, resgatar, salvar } from './dados/progresso';
 import { ehAdm } from './config/adm';
 import { FIREBASE } from './config/conta';
 import { Conta, temConta } from './dados/conta';
@@ -31,7 +31,7 @@ import { TelaDoRanking } from './ui/ranking';
 import type { Clima } from './audio/musica';
 import { Som } from './audio/som';
 
-type Tela = 'escolha' | 'config' | 'conta' | 'ranking' | 'menu' | 'abertura' | 'loja' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim' | 'formado';
+type Tela = 'escolha' | 'config' | 'conta' | 'ranking' | 'menu' | 'abertura' | 'loja' | 'personagens' | 'correndo' | 'caindo' | 'pausa' | 'cartas' | 'reviver' | 'fim' | 'formado';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const todos = <T extends HTMLElement = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -103,7 +103,7 @@ let semValor = false;
 let robo: ((p: Partida) => void) | null = null;
 
 function novaPartida(seed = crypto.getRandomValues(new Uint32Array(1))[0]!): Partida {
-  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto, vantagem: personagemPorId(progresso.personagem).vantagem });
+  return new Partida(seed, { arma: progresso.arma, nivelDaArma: progresso.armas[progresso.arma], nivelDasCartas: { ...progresso.cartas }, nivelDaMoto: progresso.moto, nivelDosItens: { ...progresso.itens }, vantagem: personagemPorId(progresso.personagem).vantagem });
 }
 
 // ---------- Conta ----------
@@ -148,7 +148,7 @@ function usarProgresso(ligar: boolean): void {
 }
 /** Só liga com a conta do dono aberta de verdade, e nunca no meio de uma corrida. */
 function conferirAdm(): void {
-  if (!['menu', 'conta', 'ranking', 'loja', 'escolha'].includes(tela)) return;
+  if (!['menu', 'conta', 'ranking', 'loja', 'personagens', 'escolha'].includes(tela)) return;
   const deve = teste.ligado && conta.estado === 'dentro' && ehAdm(conta.uid);
   if (deve === testando()) return;
   usarProgresso(deve);
@@ -389,11 +389,11 @@ function atirarEm(x: number, y: number, folga: number, soComAlvo = false): boole
 
 function comando(c: Comando): boolean {
   if (c === 'painel') { prefs.quadros = !prefs.quadros; aplicar('quadros'); return true; }
-  if (c === 'voar') { voar(); return tela === 'correndo'; }
+  if (c === 'moto') { chamarMoto(); return tela === 'correndo'; }
   if (c === 'recarregar') { if (tela === 'correndo') partida.recarregar(efeitos); return tela === 'correndo'; }
   if (c.startsWith('carta')) { escolherCarta(Number(c.slice(5)) - 1); return tela === 'cartas'; }
   if (c === 'pausar') {
-    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'config') fecharConfig(); else if (tela === 'conta' || tela === 'ranking') voltarAoMenu(); else if (tela === 'formado') irParaMenu(); else return false;
+    if (tela === 'correndo') pausar(); else if (tela === 'pausa') continuar(); else if (tela === 'loja') fecharLoja(); else if (tela === 'personagens') fecharPersonagens(); else if (tela === 'config') fecharConfig(); else if (tela === 'conta' || tela === 'ranking') voltarAoMenu(); else if (tela === 'formado') irParaMenu(); else return false;
     return true;
   }
   // Um botão em foco responde sozinho ao Espaço e ao Enter.
@@ -406,14 +406,14 @@ function comando(c: Comando): boolean {
   return true;
 }
 
-function voar(): void {
-  if (tela !== 'correndo' || partida.estado.voando) return;
-  if (treino) { if (treino.licao === 'voar') partida.decolar(efeitos); return; }
+function chamarMoto(): void {
+  if (tela !== 'correndo' || partida.estado.voando || partida.estado.moto) return;
+  if (treino) { if (treino.licao === 'moto') partida.montar(efeitos); return; }
   if (progresso.motos < 1) { som.vazio(); anunciar('Sem moto', 'Compre mais na loja'); return; }
-  if (!partida.podeVoar) { som.vazio(); return; }
+  if (!partida.podeMontar) { som.vazio(); return; }
   gastarMoto(progresso);
   guardar();
-  partida.decolar(efeitos);
+  partida.montar(efeitos);
 }
 
 // ---------- Tela e preferências ----------
@@ -431,19 +431,40 @@ function ajustarTela(): void {
   jogo.classList.toggle('baixo', altura < 480);
   cena.redimensionar(largura, altura);
 }
-/** Menu: quem é seu corre; quem está preso leva para o resgate. */
-function escolherPersonagem(id: IdPersonagem): void {
-  if (!progresso.personagens[id]) { abrirLoja('personagens'); return; }
-  progresso.personagem = id;
-  guardar();
+/** Quem está em destaque na tela de personagens. Pode ser alguém que ainda está preso. */
+let emDestaque: IdPersonagem = 'menino';
+function abrirPersonagens(): void {
+  emDestaque = progresso.personagem;
+  mostrar('personagens');
   desenharPersonagens();
+}
+function fecharPersonagens(): void { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); }
+/** Quem é seu já fica escolhido; quem está preso aparece com o preço do resgate. */
+function escolherPersonagem(id: IdPersonagem): void {
+  emDestaque = id;
+  if (progresso.personagens[id] && progresso.personagem !== id) { progresso.personagem = id; guardar(); }
   cena.vestir(id, progresso.arma);
+  desenharPersonagens();
+  el('personagens').querySelector<HTMLElement>(`[data-personagem="${id}"]`)?.focus({ preventScroll: true });
+}
+function resgatarDestaque(): void {
+  if (!resgatar(progresso, emDestaque)) return;
+  som.comprar();
+  mostrarSaldo();
+  // Quem acabou de ser solto já sai correndo.
+  escolherPersonagem(emDestaque);
+  guardar();
 }
 function desenharPersonagens(): void {
+  if (tela !== 'personagens') return;
   el('personagens').innerHTML = PERSONAGENS.map((p) => {
-    const livre = progresso.personagens[p.id], r = precoDoResgate(p.id);
-    return `<button type="button" data-personagem="${p.id}" aria-pressed="${livre && progresso.personagem === p.id}"${livre ? '' : ` class="preso" aria-label="${p.nome}, bloqueado. Resgatar por ${num(r.moedas)} moedas e ${r.coracoes} corações"`}>${livre ? '' : icone('cadeado')}${p.nome}</button>`;
+    const livre = progresso.personagens[p.id], usa = livre && progresso.personagem === p.id;
+    return `<button type="button" data-personagem="${p.id}" class="${livre ? '' : 'preso'}" aria-pressed="${emDestaque === p.id}" aria-label="${p.nome}${livre ? '' : ', preso'}"><span class="rosto">${icone(p.id)}</span><strong>${p.nome}</strong>${usa ? '<i>Em uso</i>' : livre ? '' : icone('cadeado')}</button>`;
   }).join('');
+  const p = personagemPorId(emDestaque), r = precoDoResgate(p.id), livre = progresso.personagens[p.id];
+  const fm = r.moedas - progresso.moedas, fc = r.coracoes - progresso.coracoes;
+  const falta = [fm > 0 ? `${num(fm)} ${fm === 1 ? 'moeda' : 'moedas'}` : '', fc > 0 ? `${num(fc)} ${fc === 1 ? 'coração' : 'corações'}` : ''].filter(Boolean).join(' e ');
+  el('ficha').innerHTML = `<h3>${p.nome}</h3><span class="selo ${p.raridade}">${r.nome}</span><p><b>${p.vantagem.nome}.</b> ${p.vantagem.texto}.</p>${livre ? '' : `<button type="button" id="resgatar" class="comprar" aria-disabled="${!!falta}"><span>Resgatar</span><b>${icone('moeda')}${num(r.moedas)}</b><b class="vidas">${icone('coracao')}${num(r.coracoes)}</b></button>${falta ? `<small>Faltam ${falta}</small>` : ''}`}`;
 }
 
 /** Primeiro acesso: um personagem de graça, o outro fica para resgatar. */
@@ -540,19 +561,18 @@ function placar(d: number): void {
   escrever('fase-nome', e.voando ? 'No céu' : p.fase === 'comemorar' || p.fase === 'cartas' ? '' : `${NOMES[p.fase]}${p.volta ? ` ${p.volta + 1}` : ''}`);
   el('fase-barra').classList.toggle('vida', !!boss);
   el('fase-barra').classList.toggle('bateria', e.voando);
-  barraDaFase.style.transform = `scaleX(${e.voando ? Math.max(0, p.bateria) : boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
+  barraDaFase.style.transform = `scaleX(${e.voando ? p.restoDoVoo : boss ? Math.max(0, p.boss!.vida / p.boss!.vidaMaxima) : p.andamento})`;
   const a = p.arma;
   escrever('balas', a.pente > 14 ? `<b>${p.balas}</b> / ${a.pente}` : `${'<i class="cheia"></i>'.repeat(p.balas)}${'<i></i>'.repeat(a.pente - p.balas)}`, true);
   el('municao').classList.toggle('recarregando', p.recarga > 0);
   barraDaRecarga.style.transform = `scaleX(${p.recarga > 0 ? 1 - p.recarga / p.recargaTotal : 1})`;
-  const v = e.voando, pronta = p.podeVoar && (!!treino || progresso.motos > 0);
+  const v = e.moto, pronta = p.podeMontar && (!!treino || progresso.motos > 0);
   escrever('veiculo-quantas', treino ? '' : quanto(progresso.motos));
   const botao = el('veiculo').classList;
   botao.toggle('pronta', pronta);
-  botao.toggle('voando', v);
+  botao.toggle('ligada', v);
   botao.toggle('fraca', v && p.bateria < 0.22);
   el('veiculo-carga').style.transform = `scaleY(${v ? Math.max(0, p.bateria) : pronta ? 1 : 0})`;
-  jogo.classList.toggle('no-ceu', v);
   mostrarOrdem(p.ordem());
   // Vidas extras do personagem e das cartas: some uma a cada batida.
   vidasNoAuge = Math.max(vidasNoAuge, e.extras);
@@ -563,7 +583,7 @@ function placar(d: number): void {
 }
 
 const ORDENS = {
-  pule: ['Pule', 0, 'W', 'pular'], abaixe: ['Abaixe', 180, 'S', 'abaixar'], suba: ['Suba', 0, 'W', 'desviar'], desca: ['Desça', 180, 'S', 'desviar'],
+  pule: ['Pule', 0, 'W', 'pular'], abaixe: ['Abaixe', 180, 'S', 'abaixar'],
   esquerda: ['Desvie', -90, 'A', 'desviar'], direita: ['Desvie', 90, 'D', 'desviar'], desvie: ['Desvie', 90, 'A D', 'desviar'],
 } as const;
 /** Diz o que fazer, com a cor do golpe, e pisca na hora de agir. */
@@ -586,7 +606,7 @@ function mostrarOrdem(o: Ordem | null): void {
 let somDoAnuncio = 0;
 /** A música nunca recomeça: só muda de arranjo conforme a cena. */
 function climaDaMusica(): Clima {
-  if (tela === 'menu' || tela === 'loja' || tela === 'escolha' || tela === 'conta' || tela === 'ranking' || tela === 'formado' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
+  if (tela === 'menu' || tela === 'loja' || tela === 'personagens' || tela === 'escolha' || tela === 'conta' || tela === 'ranking' || tela === 'formado' || (tela === 'config' && voltarDaConfig === 'menu')) return 'menu';
   if (tela !== 'correndo' && tela !== 'abertura') return 'abafada';
   if (partida.estado.voando) return 'ceu';
   return partida.fase === 'horda' ? 'horda' : partida.fase === 'boss' ? 'boss' : 'corrida';
@@ -605,7 +625,7 @@ function reagir(): void {
   for (const ev of eventos) {
     cena.evento(ev, partida.estado);
     if (ev === 'pulou') som.pular(); else if (ev === 'pousou') som.pousar(); else if (ev === 'deslizou') som.deslizar(); else if (ev === 'trocou') som.trocar();
-    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo') som.escudo(); else if (ev === 'renasceu') { som.reviver(); anunciar('Vida extra!', partida.estado.extras === 0 ? 'Era a última' : partida.estado.extras === 1 ? 'Ainda tem mais uma' : `Ainda tem mais ${partida.estado.extras}`); } else if (ev === 'morreu') som.morrer();
+    else if (ev === 'tropecou') som.tropecar(); else if (ev === 'subiu' || ev === 'desceu') som.mudarAltura(ev === 'subiu'); else if (ev === 'escudo') som.escudo(); else if (ev === 'moto-quebrou') { som.cair(); anunciar('A moto quebrou', '3 segundos sem levar dano'); } else if (ev === 'renasceu') { som.reviver(); anunciar('Vida extra!', partida.estado.extras === 0 ? 'Era a última' : partida.estado.extras === 1 ? 'Ainda tem mais uma' : `Ainda tem mais ${partida.estado.extras}`); } else if (ev === 'morreu') som.morrer();
   }
   for (const f of efeitos) {
     cena.efeito(f);
@@ -616,9 +636,10 @@ function reagir(): void {
         else if (f.fase === 'horda') anunciar('Horda', 'Atire antes que eles ataquem');
         else anunciar('Boss', 'Derrote-o para ter cartas melhores');
         break;
-      case 'decolou': som.decolar(); anunciar('Voando!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
-      case 'caiu': som.cair(); anunciar('Moto perdida', 'Continue correndo'); break;
-      case 'bateria-acabou': som.semBateria(); anunciar('Sem bateria', 'De volta à rua'); break;
+      case 'decolou': som.decolar(); anunciar('Jetpack!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
+      case 'pousou-do-ceu': som.semBateria(); break;
+      case 'montou': som.decolar(); anunciar('Na moto', 'Ela aguenta uma batida por você'); break;
+      case 'bateria-acabou': som.semBateria(); anunciar('Moto sem bateria', '3 segundos sem levar dano'); break;
       case 'aviso': som.avisar(f.ataque); break;
       case 'disparo': som.atirar(partida.arma.area > 0); break;
       case 'vazio': if (mouseNovo) som.vazio(); break;
@@ -682,7 +703,7 @@ function quadro(agora: number): void {
   }
 
   const parado = tela === 'pausa' || tela === 'formado' || treino?.congelado || tela === 'cartas' || tela === 'reviver' || (tela === 'config' && voltarDaConfig === 'pausa');
-  const vitrine = tela === 'menu' || tela === 'conta' || tela === 'ranking' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
+  const vitrine = tela === 'menu' || tela === 'personagens' || tela === 'conta' || tela === 'ranking' || tela === 'escolha' || tela === 'abertura' || (tela === 'loja' && voltarPara === 'menu') || (tela === 'config' && voltarDaConfig === 'menu');
   const k = e.vivo ? Math.min(1, acumulado / DT) : 1;
   const x = antes.x + (e.x - antes.x) * k, y = antes.y + (e.y - antes.y) * k, d = antes.d + (e.distancia - antes.d) * k;
   cena.desenhar(partida, x, y, d, parado ? 0 : dt, e.vivo && tela === 'correndo', vitrine);
@@ -745,7 +766,7 @@ jogo.addEventListener('click', (ev) => {
 });
 aoMudarInstalacao(() => { if (tela === 'formado') desenharConvite(); else if (tela === 'config') configuracoes.desenhar(); });
 clicar('pausar', pausar);
-clicar('veiculo', voar);
+clicar('veiculo', chamarMoto);
 el('veiculo-icone').innerHTML = icone('moto');
 el('veiculo').setAttribute('aria-label', 'Chamar a moto voadora');
 clicar('reviver', reviver);
@@ -765,6 +786,9 @@ clicar('fechar-conta', voltarAoMenu);
 clicar('abrir-ranking', () => abrirRanking());
 clicar('fechar-ranking', voltarAoMenu);
 todos('[data-placar]').forEach((b) => b.addEventListener('click', () => abrirRanking(b.dataset.placar as Placar)));
+clicar('abrir-personagens', abrirPersonagens);
+clicar('fechar-personagens', fecharPersonagens);
+el('ficha').addEventListener('click', (ev) => { if ((ev.target as HTMLElement).closest('#resgatar')) resgatarDestaque(); });
 el('oferta').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-carta]'); if (b) escolherCarta(Number(b.dataset.carta)); });
 el('personagens').addEventListener('click', (ev) => { const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-personagem]'); if (b) escolherPersonagem(b.dataset.personagem as IdPersonagem); });
 el('primeiros').innerHTML = PERSONAGENS.filter((p) => p.inicial).map((p) => `<button type="button" data-primeiro="${p.id}">${icone(p.id)}<span><strong>${p.nome}</strong><small>${p.vantagem.nome}</small></span></button>`).join('');

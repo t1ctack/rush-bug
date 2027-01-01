@@ -68,6 +68,8 @@ export const AJUSTES = {
     /** Folga mínima para ler e reagir, além do tempo do movimento. */
     reacaoNoInicio: 0.4,
     reacaoNoMaximo: 0.22,
+    /** De longe em diante, quanto o espaço entre linhas ainda encolhe. */
+    aperto: { desde: 7000, metros: 9000, quanto: 0.2 },
     /** Quanto o espaço entre linhas cresce em cada fase. */
     folga: { obstaculos: 1, horda: 2.1, boss: 2.4 },
     /** Chance de cada linha trazer uma fileira de moedas. */
@@ -86,18 +88,26 @@ export const AJUSTES = {
     comemorar: 2,
   },
 
-  /** Veículo voador: 3 faixas por 3 alturas, bem acima da rua. Bater só derruba, não mata. */
+  /** Jetpack: 3 faixas por 3 alturas, bem acima da rua e sem nada no caminho. */
   voo: {
     altitude: 13,
     alturaDoNivel: 2.3,
     tempoDeNivel: 0.16,
     subida: 18,
-    corpo: 1.3,
-    /** Tempo entre um obstáculo do céu e o próximo. */
-    respiro: 1.35,
+    /** No começo da corrida, voar é mais rápido que correr. */
+    velocidade: 24,
+    /** Metros entre o começo de uma fileira de moedas e o da próxima. */
+    entreFileiras: 42,
+    moedasPorFileira: 9,
   },
 
-  protecao: { voo: 1.3, pouso: 2.4, escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
+  itens: {
+    /** Chance de aparecer um item em cada fase. Na primeira volta, sempre vem um. */
+    chance: { obstaculos: 0.45, horda: 0.3 },
+  },
+
+  /** `moto`: depois que ela quebra ou descarrega. */
+  protecao: { moto: 3, pouso: 2.4, escudo: 1.3, renascer: 2.6, depoisDaCarta: 1.5 },
   reviver: { segundosParaDecidir: 6, limparAteMetros: 75 },
   combo: { duracao: 5, bonusPorPasso: 0.1, bonusMaximo: 1 },
 } as const;

@@ -1,5 +1,6 @@
 import { ARMAS, NIVEL_MAXIMO, precoDaArma } from './armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, precoDaCarta } from './cartas';
+import { ITENS, NIVEL_MAXIMO_ITEM, precoDoItem } from './itens';
 import { CORACOES, MOTOS } from './loja';
 import { NIVEL_MAXIMO_MOTO, precoDaMoto } from './moto';
 import { PERSONAGENS, precoDoResgate } from './personagens';
@@ -45,6 +46,7 @@ export const CUSTOS = {
   armas: Object.fromEntries(ARMAS.map((a) => [a.id, soma(NIVEL_MAXIMO, (n) => (n === 0 ? a.preco : precoDaArma(a.id, n)))])),
   carta: soma(NIVEL_MAXIMO_CARTA, (n) => (n === 0 ? 0 : precoDaCarta(n))),
   moto: soma(NIVEL_MAXIMO_MOTO, (n) => (n === 0 ? 0 : precoDaMoto(n))),
+  itens: Object.fromEntries(ITENS.map((i) => [i.id, soma(NIVEL_MAXIMO_ITEM, (n) => (n === 0 ? 0 : precoDoItem(i.id, n)))])),
   personagens: Object.fromEntries(PERSONAGENS.map((p) => [p.id, precoDoResgate(p.id).moedas])),
   /** O primeiro personagem é de graça. */
   brinde: Math.max(...PERSONAGENS.filter((p) => p.inicial).map((p) => precoDoResgate(p.id).moedas)),
@@ -52,7 +54,7 @@ export const CUSTOS = {
   motoEmEstoque: menorPreco(MOTOS),
 };
 
-interface Bens { moedas: number; coracoes: number; motos: number; moto: number; armas: Record<string, number>; cartas: Record<string, number>; personagens: Record<string, boolean> }
+interface Bens { moedas: number; coracoes: number; motos: number; moto: number; armas: Record<string, number>; cartas: Record<string, number>; itens?: Record<string, number>; personagens: Record<string, boolean> }
 /** Tudo que a pessoa tem, em moedas. Nunca pode passar do que ela ganhou correndo. */
 export function patrimonio(p: Bens): number {
   const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -60,5 +62,6 @@ export function patrimonio(p: Bens): number {
   return p.moedas + Math.max(0, gente - CUSTOS.brinde) + CUSTOS.moto[p.moto]!
     + total(Object.fromEntries(ARMAS.map((a) => [a.id, CUSTOS.armas[a.id]![p.armas[a.id]!]!])))
     + total(Object.fromEntries(CARTAS.map((c) => [c.id, CUSTOS.carta[p.cartas[c.id]!]!])))
+    + total(Object.fromEntries(ITENS.map((i) => [i.id, CUSTOS.itens[i.id]![p.itens?.[i.id] ?? 1]!])))
     + Math.max(0, p.coracoes - CORACOES.iniciais) * CUSTOS.coracao + Math.max(0, p.motos - MOTOS.iniciais) * CUSTOS.motoEmEstoque;
 }

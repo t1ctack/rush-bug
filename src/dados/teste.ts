@@ -1,6 +1,7 @@
 import { minhaVez } from './vez';
 import { ARMAS, NIVEL_MAXIMO, type IdArma } from '../config/armas';
 import { CARTAS, NIVEL_MAXIMO_CARTA, type IdCarta } from '../config/cartas';
+import { ITENS, NIVEL_MAXIMO_ITEM, type IdItem } from '../config/itens';
 import { NIVEL_MAXIMO_MOTO } from '../config/moto';
 import { PERSONAGENS, type IdPersonagem } from '../config/personagens';
 import { interpretar, progressoInicial, type Progresso } from './progresso';
@@ -18,6 +19,7 @@ export function tudoNoMaximo(): Progresso {
   for (const a of ARMAS) p.armas[a.id] = NIVEL_MAXIMO;
   for (const c of CARTAS) p.cartas[c.id] = NIVEL_MAXIMO_CARTA;
   p.moto = NIVEL_MAXIMO_MOTO;
+  for (const i of ITENS) p.itens[i.id] = NIVEL_MAXIMO_ITEM;
   encher(p);
   return p;
 }
@@ -30,7 +32,7 @@ export function tudoDoZero(quem: IdPersonagem): Progresso {
   return p;
 }
 
-/** Sobe ou desce um item sem pagar. `alvo` é "arma:pistola", "carta:ima", "moto:" ou "personagem:menina". */
+/** Sobe ou desce um item sem pagar. `alvo` é "arma:pistola", "carta:ima", "moto:", "item:jetpack" ou "personagem:menina". */
 export function ajustar(p: Progresso, alvo: string, passo: 1 | -1): void {
   const [tipo, id] = alvo.split(':') as [string, string];
   const entre = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -40,6 +42,7 @@ export function ajustar(p: Progresso, alvo: string, passo: 1 | -1): void {
     if (p.armas[p.arma] === 0) p.arma = 'pistola';
   } else if (tipo === 'carta') p.cartas[id as IdCarta] = entre(p.cartas[id as IdCarta] + passo, 1, NIVEL_MAXIMO_CARTA);
   else if (tipo === 'moto') p.moto = entre(p.moto + passo, 1, NIVEL_MAXIMO_MOTO);
+  else if (tipo === 'item') p.itens[id as IdItem] = entre(p.itens[id as IdItem] + passo, 1, NIVEL_MAXIMO_ITEM);
   else if (tipo === 'personagem') {
     p.personagens[id as IdPersonagem] = passo > 0;
     const livre = PERSONAGENS.find((c) => p.personagens[c.id]);

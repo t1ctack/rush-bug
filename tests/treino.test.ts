@@ -9,13 +9,13 @@ import { progressoInicial } from '../src/dados/progresso';
 const novo = () => new Partida(7, { arma: 'pistola', nivelDaArma: 1, nivelDasCartas: progressoInicial().cartas, treino: true });
 
 /** Faz o que o jogo faz a cada quadro. `pessoa` decide o gesto. */
-function jogar(pessoa: (t: Treino, tempo: number) => Acao | 'atirar' | 'voar' | null, limite = 240) {
+function jogar(pessoa: (t: Treino, tempo: number) => Acao | 'atirar' | 'moto' | null, limite = 240) {
   const p = novo(), t = new Treino(p), ev: Evento[] = [], ef: Efeito[] = [];
   let relogio = 0, erros = 0, congelou = 0;
   for (; relogio < limite && !t.acabou; relogio += DT) {
     const g = pessoa(t, relogio);
     if (g === 'atirar') { const a = p.alvos()[0]; if (a) p.atirar(a.id, { x: a.x, y: a.y, z: a.z }, ef); }
-    else if (g === 'voar') p.decolar(ef);
+    else if (g === 'moto') { if (t.licao === 'moto') p.montar(ef); }
     else if (g && t.aceita(g)) { agir(p.estado, g, p.pista, ev); t.soltar(); }
     if (t.congelado) { congelou += DT; ev.length = 0; continue; }
     p.avancar(ev, ef); t.passo(ev, DT);
@@ -55,7 +55,7 @@ describe('tutorial', () => {
 
   it('apertando qualquer coisa, sempre dá para chegar ao fim', () => {
     for (let seed = 1; seed <= 8; seed++) {
-      const r = new Aleatorio(seed), g = ['esquerda', 'direita', 'pular', 'abaixar', 'atirar', 'voar'] as const;
+      const r = new Aleatorio(seed), g = ['esquerda', 'direita', 'pular', 'abaixar', 'atirar', 'moto'] as const;
       const fim = jogar(() => (r.proximo() < 0.02 ? r.escolher(g) : null), 900);
       expect(fim.t.indice, `parou em ${fim.t.licao}`).toBe(LICOES.length);
     }

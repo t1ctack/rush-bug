@@ -10,8 +10,7 @@ import { materialCenario } from './saopaulo';
 const L = AJUSTES.faixa.largura;
 const cor = (h: number) => new THREE.Color(h);
 /** Mesma regra dos obstáculos: vermelho desvia, amarelo pula, ciano desliza. */
-const COR = { tiro: cor(CORES.desviar), mergulho: cor(CORES.desviar), golpe: cor(CORES.desviar), baixo: cor(CORES.pular), alto: cor(CORES.abaixar), linha: cor(CORES.desviar) };
-const VOO = AJUSTES.voo;
+const COR = { tiro: cor(CORES.desviar), mergulho: cor(CORES.desviar), golpe: cor(CORES.desviar), baixo: cor(CORES.pular), alto: cor(CORES.abaixar) };
 const auxiliar = new THREE.Color(), BRANCO = new THREE.Color(1, 1, 1);
 
 /** Avisos no chão, projéteis, tiros do jogador e moedas. */
@@ -19,7 +18,6 @@ export class Combate {
   readonly grupo = new THREE.Group();
   private readonly marcas: Copias;
   private readonly bolas: Copias;
-  private readonly ondas: Copias;
   private readonly sucata: Copias;
   private readonly tiros: Copias;
   private readonly clarao: Copias;
@@ -33,7 +31,6 @@ export class Combate {
     const cheio = () => new THREE.MeshBasicMaterial({ fog: false });
     this.marcas = new Copias(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), luz(0.55), 40);
     this.bolas = new Copias(new THREE.IcosahedronGeometry(0.32, 1), cheio(), 16);
-    this.ondas = new Copias(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, fog: false }), 16);
     this.tiros = new Copias(new THREE.BoxGeometry(0.11, 0.11, 1.5), new THREE.MeshBasicMaterial({ color: 0xfff3b8, fog: false }), 60);
     this.clarao = new Copias(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 2);
     this.moedas = new Copias(juntar([[cilindro(0.34, 0.34, 0.09, 0, 0, 0, Math.PI / 2, 0, 18), CORES.moeda], [aro(0.31, 0.055), 0xffe79a], [caixa(0.12, 0.3, 0.12), 0xfff2c2]]), new THREE.MeshBasicMaterial({ vertexColors: true }), 170);
@@ -45,7 +42,7 @@ export class Combate {
     for (const c of [this.teclado, this.letreiro, this.sucata]) { c.malha.castShadow = true; c.malha.setColorAt(0, new THREE.Color(1, 1, 1)); }
     for (const c of this.todas) this.grupo.add(c.malha);
   }
-  private get todas(): Copias[] { return [this.marcas, this.bolas, this.ondas, this.sucata, this.tiros, this.clarao, this.moedas, this.teclado, this.letreiro]; }
+  private get todas(): Copias[] { return [this.marcas, this.bolas, this.sucata, this.tiros, this.clarao, this.moedas, this.teclado, this.letreiro]; }
 
   private velocidade = 14;
 
@@ -79,7 +76,7 @@ export class Combate {
       for (let f = -1; f <= 1; f++) copias.tingir(copias.por(f * L, piso + (1 - nasce) * (a.tipo === 'alto' ? 5 : -1), z, 1, nasce, 1.1), auxiliar.setScalar(brilho));
       return;
     }
-    const c = COR[a.tipo], y = a.nivel === null ? piso + 0.05 : VOO.altitude + a.nivel * VOO.alturaDoNivel + 0.1;
+    const c = COR[a.tipo], y = piso + 0.05;
     const k = limitar((t - a.inicio) / (a.de - a.inicio));
     const pisca = 0.55 + 0.45 * Math.sin(tempo * (14 + k * 26));
 
@@ -104,11 +101,6 @@ export class Combate {
         const g = q - r * 0.05, h = Math.min(1, g);
         if (g > 0) this.bolas.tingir(this.bolas.por(a.origem.x + (x - a.origem.x) * h, a.origem.y + (y + 1.1 - a.origem.y) * h, -a.origem.z * (1 - g), 1 - r * 0.2, 1 - r * 0.2, 1 - r * 0.2, tempo * 12, 0, 0), r || f < 0 ? c : auxiliar.setRGB(1, 0.85, 0.85));
       }
-    } else if (a.tipo === 'linha') {
-      if (q > 1.06) return;
-      const z = -26 * (1 - q);
-      this.ondas.tingir(this.ondas.por(0, y + 0.55, z, L * 3.2, 0.9, 0.35), c);
-      this.ondas.tingir(this.ondas.por(0, y + 0.55, z - 0.7, L * 3.2, 0.45, 0.6), auxiliar.copy(c).multiplyScalar(0.5));
     } else if (a.tipo === 'golpe') {
       a.faixas.forEach((sim, i) => {
         if (!sim) return;

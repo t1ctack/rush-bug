@@ -3,9 +3,9 @@ import type { Evento } from './corrida';
 import type { Partida } from './partida';
 import type { Faixa, Tipo } from './pista';
 
-export type Gesto = 'esquerda' | 'direita' | 'pular' | 'abaixar' | 'atirar' | 'voar';
-export type IdLicao = 'lados' | 'pular' | 'abaixar' | 'desviar' | 'subir' | 'atirar' | 'voar' | 'ceu';
-export const LICOES: readonly IdLicao[] = ['lados', 'pular', 'abaixar', 'desviar', 'subir', 'atirar', 'voar', 'ceu'];
+export type Gesto = 'esquerda' | 'direita' | 'pular' | 'abaixar' | 'atirar' | 'moto';
+export type IdLicao = 'lados' | 'pular' | 'abaixar' | 'desviar' | 'subir' | 'atirar' | 'moto' | 'jetpack';
+export const LICOES: readonly IdLicao[] = ['lados', 'pular', 'abaixar', 'desviar', 'subir', 'atirar', 'moto', 'jetpack'];
 
 /** A quantos metros do obstáculo a cena para e espera o gesto. Dali, ele sempre dá certo. */
 const PARADA = { pular: 3.6, abaixar: 3.2, desviar: 6.5 } as const;
@@ -29,6 +29,7 @@ export class Treino {
   private folga = 1.2;
   private faixa: Faixa;
   private mortes = 0;
+  private montou = false;
 
   constructor(readonly partida: Partida) {
     this.faixa = partida.estado.faixa;
@@ -40,7 +41,7 @@ export class Treino {
   /** O que a pessoa precisa fazer agora. Vazio = é só olhar. */
   get pede(): Gesto[] {
     const lados: Gesto[] = [...(this.partida.estado.faixa > -1 ? ['esquerda' as const] : []), ...(this.partida.estado.faixa < 1 ? ['direita' as const] : [])];
-    const todos: Record<IdLicao, Gesto[]> = { lados: ['esquerda', 'direita'], pular: ['pular'], abaixar: ['abaixar'], desviar: lados, subir: [], atirar: ['atirar'], voar: ['voar'], ceu: ['pular', 'abaixar'] };
+    const todos: Record<IdLicao, Gesto[]> = { lados: ['esquerda', 'direita'], pular: ['pular'], abaixar: ['abaixar'], desviar: lados, subir: [], atirar: ['atirar'], moto: this.montou ? [] : ['moto'], jetpack: this.partida.estado.voando ? ['pular', 'abaixar'] : [] };
     return todos[this.licao];
   }
   /** Com a cena parada, só o gesto certo solta. */
@@ -59,6 +60,7 @@ export class Treino {
     const { obstaculo: o, faixa } = AJUSTES, p = this.partida, d = p.estado.distancia;
     this.obstaculo = null;
     this.feitos.clear();
+    this.montou = false;
     this.mortes = p.mortes;
     switch (this.licao) {
       case 'lados': for (const f of [-1, 1]) for (let s = d + 24; s < d + 150; s += 1.7) p.pista.porMoeda(s, f * faixa.largura, 0.75); break;
@@ -71,6 +73,7 @@ export class Treino {
         for (const f of FAIXAS) for (let s = d + 42; s < d + 56; s += 1.7) p.pista.porMoeda(s, f * faixa.largura, o.plataforma.altura + 0.75);
         break;
       case 'atirar': p.chamarInimigos(3); break;
+      case 'jetpack': for (const f of FAIXAS) p.pista.itens.push({ id: 'jetpack', s: d + 34, faixa: f, pego: false }); break;
       default:
     }
   }
@@ -80,8 +83,8 @@ export class Treino {
     switch (this.licao) {
       case 'lados': return this.feitos.has('esquerda') && this.feitos.has('direita');
       case 'atirar': return p.mortes - this.mortes >= 3;
-      case 'voar': return e.voando && e.y >= AJUSTES.voo.altitude;
-      case 'ceu': return this.feitos.has('pular') && this.feitos.has('abaixar');
+      case 'moto': return this.montou && !e.moto && e.protegido < 1;
+      case 'jetpack': return e.voando && this.feitos.has('pular') && this.feitos.has('abaixar');
       default: return !!this.obstaculo && e.distancia > this.obstaculo.fim + 2 && e.noChao;
     }
   }
@@ -91,7 +94,11 @@ export class Treino {
   passo(eventos: readonly Evento[], dt: number): void {
     const p = this.partida, e = p.estado;
     if (this.acabou) return;
-    if (eventos.includes('renasceu') || eventos.includes('tropecou')) {
+    // Batendo de propósito: a moto é quem paga.
+    if (this.licao === 'moto' && this.montada) {
+      e.tropeco = 0;
+      if (e.moto && !this.montou) { this.montou = true; this.por('bloco', FAIXAS, AJUSTES.obstaculo.bloco.comprimento, 46); }
+    } else if (eventos.includes('renasceu') || eventos.includes('tropecou')) {
       p.pista.limpar(e.distancia - 5, Infinity);
       Object.assign(e, { extras: 1, tropeco: 0 });
       this.errou = true; this.montada = false; this.congelado = false; this.ritmo = 1; this.folga = 0.7; this.faixa = e.faixa;
@@ -106,11 +113,14 @@ export class Treino {
     if (eventos.includes('subiu')) this.feitos.add('pular');
     if (eventos.includes('desceu')) this.feitos.add('abaixar');
 
+    // Pulou por cima do item: aparece outro.
+    if (this.licao === 'jetpack' && !e.voando && !p.pista.itens.length) { this.montada = false; this.folga = 0.3; return; }
+
     if (this.pronta()) {
-      if (this.licao === 'ceu') p.descer();
+      if (this.licao === 'jetpack') p.descer();
       this.indice++;
       this.errou = false; this.montada = false; this.ritmo = 1;
-      this.folga = this.licao === 'voar' || this.indice === LICOES.length ? 0.9 : 0.6;
+      this.folga = this.indice === LICOES.length ? 0.9 : 0.6;
       if (this.indice >= LICOES.length) this.acabou = true;
       return;
     }

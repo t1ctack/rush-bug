@@ -20,18 +20,28 @@ export const INIMIGOS: Record<TipoInimigo, FichaInimigo> = {
 
 export const BOSS = { vida: 19, moedasAoMatar: 45, moedasAoSobreviver: 12, raio: 3.2 };
 
-/** Tudo que fica mais difícil a cada volta do ciclo (volta 0 é a primeira). */
+/**
+ * Tudo que fica mais difícil a cada volta do ciclo (volta 0 é a primeira).
+ * A velocidade para de subir perto dos 7 mil metros, na terceira volta. Dali em diante quem aperta
+ * são os inimigos: mais vida, mais gente e menos pausa. O aviso de cada golpe não encolhe mais.
+ */
 export function dificuldade(volta: number) {
   const t = 1 - Math.exp(-volta / 3.5);
-  const entre = (a: number, b: number) => a + (b - a) * t;
+  /** Começa na quarta volta e chega perto de 1 na vigésima. */
+  const longe = 1 - Math.exp(-Math.max(0, volta - 3) / 6);
+  const entre = (a: number, b: number, fim = b) => a + (b - a) * t + (fim - b) * longe;
   return {
-    vida: 1 + volta * 0.3,
-    vidaDoBoss: 1 + volta * 0.38,
+    vida: 1 + volta * 0.3 + Math.max(0, volta - 3) ** 2 * 0.09,
+    vidaDoBoss: 1 + volta * 0.38 + Math.max(0, volta - 3) ** 2 * 0.07,
     /** Aviso antes de cada ataque. Encolhe, mas nunca some. */
     aviso: entre(1.05, 0.68),
-    entreAtaques: entre(1.15, 0.5),
-    entreAtaquesDoBoss: entre(1.5, 0.75),
-    entreInimigos: { obstaculos: entre(8, 3.6), horda: entre(1.9, 0.9) },
-    maximoVivos: { obstaculos: Math.min(3, 1 + Math.floor(volta / 2)), horda: Math.min(7, 3 + volta) },
+    entreAtaques: entre(1.15, 0.5, 0.25),
+    /** Pausa de cada inimigo entre um golpe e o próximo. */
+    folego: entre(1.4, 1.4, 0.5),
+    /** Chance de dois inimigos atacarem juntos. */
+    dupla: 0.55 * longe,
+    entreAtaquesDoBoss: entre(1.5, 0.75, 0.45),
+    entreInimigos: { obstaculos: entre(8, 3.6, 1.8), horda: entre(1.9, 0.9, 0.5) },
+    maximoVivos: { obstaculos: Math.min(6, 1 + Math.floor(volta / 2)), horda: Math.min(11, 3 + volta) },
   };
 }
