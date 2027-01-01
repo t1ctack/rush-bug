@@ -100,9 +100,11 @@ describe('coração perdido', () => {
   it('vale o preço dele, e só em corrida longa', async () => {
     const nina = await pessoa('nina');
     await nina.n.criar(nina.uid, cadastro('Nina'));
-    const c = (await nina.n.carregar(nina.uid))!, curta = corrida({ distancia: 400, duracao: 20 }), longa = corrida({ distancia: 2100, duracao: 75, coracoes: 1 });
+    const c = (await nina.n.carregar(nina.uid))!, curta = corrida({ distancia: 400, duracao: 20 }), longa = corrida({ distancia: 2010, duracao: 66, coracoes: 1 });
     const com = (k: Corrida) => { const d = depois(c, k); d.jogador.progresso.coracoes++; d.jogador.creditos += ganhoDe(k) - k.moedas; return nina.n.gravar(nina.uid, d.jogador, { corrida: k, perfil: d.perfil }); };
     await expect(com(curta)).rejects.toBeInstanceOf(Recusado);
+    // A conta precisa existir há tempo bastante para caber uma corrida destas.
+    await new Promise((ok) => setTimeout(ok, 8000));
     await com({ ...longa, moedas: 0 });
     expect((await nina.n.carregar(nina.uid))!.jogador.progresso.coracoes).toBe(11);
     await nina.n.fechar();
