@@ -55,3 +55,7 @@ Cada aba guarda o progresso na memória. Com duas abertas, a esquecida gravava o
 ## Sem internet
 
 O jogo salva primeiro no aparelho e manda depois. Quem joga sem conta nem chega a baixar o serviço de contas.
+
+## Limite de contas por gravação
+
+O Firestore recusa uma gravação cujas regras passem de 1.000 operações, e o erro é o mesmo de uma trapaça. Os itens da pista bateram nesse teto: os testes das regras acusaram antes de ir ao ar. Por isso a tabela de preços também confere os níveis (um nível que não existe faz a soma falhar), em vez de haver uma checagem para cada um. Ao criar arma, carta, item ou personagem, são esses testes que dizem se ainda cabe.
