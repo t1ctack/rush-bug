@@ -200,7 +200,8 @@ export class Partida {
     if (carta.id === 'coracao-extra') {
       const nivel = this.equipamento.nivelDasCartas[carta.id];
       this.estado.extras += forcaDa(carta.id, carta.raridade, nivel);
-      this.estado.folga = folgaDoCoracao(nivel);
+      // Com duas dessas cartas, vale a melhor proteção.
+      this.estado.folga = Math.max(this.estado.folga, folgaDoCoracao(nivel, carta.raridade));
     }
     this.oferta = [];
     this.volta++;

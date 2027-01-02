@@ -113,7 +113,7 @@ export class Loja {
     return `<p class="explica">Estas cartas aparecem depois de cada boss e valem só naquela corrida. Melhorar aqui deixa a carta mais forte para sempre. Em verde, como ela fica depois da compra.</p>${CARTAS.map((c) => {
       const nivel = p.cartas[c.id], maximo = nivel >= NIVEL_MAXIMO_CARTA;
       return `<article data-id="${c.id}"><div class="desenho">${icone(c.id)}</div><div class="texto"><h3>${c.nome}</h3>${niveis(nivel, NIVEL_MAXIMO_CARTA)}<p>${c.resumo}</p>
-        ${c.medidas.map((m) => `<dl class="medida"><dt>${m.nome}</dt>${(Object.keys(RARIDADES) as Raridade[]).map((r) => `<dd class="${r}"><b>${RARIDADES[r]}</b> ${antesDepois(m.valor(forcaDa(c.id, r, nivel), nivel), maximo ? undefined : m.valor(forcaDa(c.id, r, nivel + 1), nivel + 1))}</dd>`).join('')}</dl>`).join('')}</div>
+        ${c.medidas.map((m) => `<dl class="medida"><dt>${m.nome}</dt>${(Object.keys(RARIDADES) as Raridade[]).map((r) => `<dd class="${r}"><b>${RARIDADES[r]}</b> ${antesDepois(m.valor(forcaDa(c.id, r, nivel), nivel, r), maximo ? undefined : m.valor(forcaDa(c.id, r, nivel + 1), nivel + 1, r))}</dd>`).join('')}</dl>`).join('')}</div>
         <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('carta', c.id, 'Melhorar', precoDaCarta(nivel))}${this.passos(`carta:${c.id}`, `Nível ${nivel}`)}</div></article>`;
     }).join('')}`;
   }

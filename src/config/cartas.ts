@@ -13,16 +13,17 @@ export interface Carta {
   /** Quanto cada nível comprado na loja soma à força. */
   porNivel: number;
   /** O que a loja mostra antes e depois. Todo nível precisa mudar pelo menos uma destas medidas. */
-  medidas: readonly { nome: string; valor(forca: number, nivel: number): string }[];
-  efeito(forca: number, nivel: number): string;
+  medidas: readonly { nome: string; valor(forca: number, nivel: number, raridade: Raridade): string }[];
+  efeito(forca: number, nivel: number, raridade: Raridade): string;
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const seg = (v: number) => `${v.toFixed(0)} s`;
+const seg = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
 /** Cada inimigo atravessado também vale dano a mais no boss, que é um alvo só. */
 export const PERFURANTE_NO_BOSS = 0.15;
-/** Segundos sem levar dano depois que o Coração Extra segura uma batida. */
-export const folgaDoCoracao = (nivel: number) => 2 + nivel;
+/** Segundos sem levar dano depois que o Coração Extra segura uma batida: [no nível 1, a mais por nível]. */
+const FOLGA_DO_CORACAO: Record<Raridade, readonly [number, number]> = { comum: [3, 1], rara: [4, 1.5], lendaria: [5, 2] };
+export const folgaDoCoracao = (nivel: number, raridade: Raridade) => FOLGA_DO_CORACAO[raridade][0] + FOLGA_DO_CORACAO[raridade][1] * (nivel - 1);
 
 export const CARTAS: readonly Carta[] = [
   { id: 'tiro-duplo', nome: 'Tiro Duplo', historia: 'O sistema executa a linha do disparo duas vezes.', resumo: 'Cada tiro sai com outro junto.',
@@ -36,8 +37,8 @@ export const CARTAS: readonly Carta[] = [
   { id: 'perfurante', nome: 'Tiro Perfurante', historia: 'O tiro ignora a checagem de colisão.', resumo: 'O tiro atravessa um inimigo e acerta quem está atrás.',
     forca: { comum: 1, rara: 2, lendaria: 3 }, porNivel: 0.25, medidas: [{ nome: 'Dano a mais no boss', valor: (f) => pct(f * PERFURANTE_NO_BOSS) }, { nome: 'Inimigos atravessados', valor: (f) => `${Math.floor(f)}` }], efeito: (f) => `Atravessa e acerta mais ${Math.floor(f)}. Causa ${pct(f * PERFURANTE_NO_BOSS)} a mais no boss.` },
   { id: 'coracao-extra', nome: 'Coração Extra', historia: 'Um ponto de restauração criado antes da falha.', resumo: 'Bateu? Continua sozinho, sem gastar corações.',
-    forca: { comum: 1, rara: 1, lendaria: 2 }, porNivel: 0, medidas: [{ nome: 'Sem levar dano depois', valor: (_, nivel) => seg(folgaDoCoracao(nivel)) }, { nome: 'Batidas que segura', valor: (f) => `${f}` }],
-    efeito: (f, nivel) => `Continua sozinho depois de ${f > 1 ? `${f} batidas` : 'uma batida'} e fica ${seg(folgaDoCoracao(nivel))} sem levar dano.` },
+    forca: { comum: 1, rara: 1, lendaria: 2 }, porNivel: 0, medidas: [{ nome: 'Sem levar dano depois', valor: (_, nivel, raridade) => seg(folgaDoCoracao(nivel, raridade)) }, { nome: 'Batidas que segura', valor: (f) => `${f}` }],
+    efeito: (f, nivel, raridade) => `Continua sozinho depois de ${f > 1 ? `${f} batidas` : 'uma batida'} e fica ${seg(folgaDoCoracao(nivel, raridade))} sem levar dano.` },
 ];
 
 export const RARIDADES: Record<Raridade, string> = { comum: 'Comum', rara: 'Rara', lendaria: 'Lendária' };

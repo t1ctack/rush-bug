@@ -35,7 +35,15 @@ Cada uma tem um motivo para ser melhorada, mesmo por quem já tem as outras.
 
 A loja mostra o valor de agora e, em verde, o de depois da compra. Cada carta declara as próprias medidas em `src/config/cartas.ts`, e um teste falha se algum nível não mudar nada.
 
-O teste nasceu de um erro: o Coração Extra somava 0,2 batida por nível e arredondava para baixo, então nenhum nível fazia efeito. Agora cada nível dá 1 segundo a mais sem levar dano depois da batida, de 3 a 7 (valor provisório).
+O teste nasceu de um erro: o Coração Extra somava 0,2 batida por nível e arredondava para baixo, então nenhum nível fazia efeito. Agora cada nível dá mais segundos sem levar dano depois da batida, e a raridade define quanto (valores provisórios):
+
+| Raridade | Batidas | Nível 1 | Por nível | Nível 5 |
+|---|---|---|---|---|
+| Comum | 1 | 3 s | +1 s | 7 s |
+| Rara | 1 | 4 s | +1,5 s | 10 s |
+| Lendária | 2 | 5 s | +2 s | 13 s |
+
+Antes a rara era idêntica à comum nessa carta. Um teste garante que nenhuma carta tenha duas raridades iguais.
 
 ## Moto
 

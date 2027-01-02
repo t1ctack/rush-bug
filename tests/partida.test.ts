@@ -485,20 +485,29 @@ describe('Saída clara, mesmo longe', () => {
 describe('melhorias da loja', () => {
   it('toda compra de nível muda pelo menos um valor mostrado em cada raridade', () => {
     for (const c of CARTAS) for (const r of ['comum', 'rara', 'lendaria'] as const) for (let nivel = 1; nivel < NIVEL_MAXIMO_CARTA; nivel++) {
-      const ver = (k: number) => c.medidas.map((m) => m.valor(forcaDa(c.id, r, k), k)).join('|');
+      const ver = (k: number) => c.medidas.map((m) => m.valor(forcaDa(c.id, r, k), k, r)).join('|');
       expect(ver(nivel + 1), `${c.id} ${r} ${nivel}`).not.toBe(ver(nivel));
     }
   });
 
+  it('carta mais rara é sempre melhor que a mais comum, no mesmo nível', () => {
+    for (const c of CARTAS) for (let k = 1; k <= NIVEL_MAXIMO_CARTA; k++) {
+      const ver = (r: 'comum' | 'rara' | 'lendaria') => c.medidas.map((m) => m.valor(forcaDa(c.id, r, k), k, r)).join('|');
+      expect(new Set([ver('comum'), ver('rara'), ver('lendaria')]).size, `${c.id} ${k}`).toBe(3);
+    }
+  });
+
   it('Coração Extra melhorado protege por mais tempo depois da batida', () => {
-    const tempo = (nivel: number) => {
+    const tempo = (raridade: 'comum' | 'rara' | 'lendaria') => (nivel: number) => {
       const p = new Partida(1, { ...basico, nivelDasCartas: { ...basico.nivelDasCartas, 'coracao-extra': nivel } }), ev: Evento[] = [];
-      p.fase = 'cartas'; p.oferta = [{ id: 'coracao-extra', raridade: 'comum' }]; p.escolherCarta(0);
-      expect(p.estado.extras).toBe(1);
+      p.fase = 'cartas'; p.oferta = [{ id: 'coracao-extra', raridade }]; p.escolherCarta(0);
+      expect(p.estado.extras).toBe(raridade === 'lendaria' ? 2 : 1);
       p.estado.protegido = 0;
       while (!ev.includes('renasceu') && p.estado.tempo < 120) p.avancar(ev, []);
       return p.estado.protegido;
     };
-    expect([1, 3, 5].map(tempo)).toEqual([3, 5, 7]);
+    expect([1, 3, 5].map(tempo('comum'))).toEqual([3, 5, 7]);
+    expect([1, 3, 5].map(tempo('rara'))).toEqual([4, 7, 10]);
+    expect([1, 3, 5].map(tempo('lendaria'))).toEqual([5, 9, 13]);
   });
 });

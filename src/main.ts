@@ -314,7 +314,7 @@ function oferecerCartas(): void {
   el('cartas-texto').textContent = p.bossMorto ? `Escolha uma carta. A chance de sair uma melhor subiu ${SORTE.bonusPorMatar * 100}%.` : 'Você sobreviveu. Escolha uma carta.';
   el('oferta').innerHTML = p.oferta.map((c, i) => {
     const carta = cartaPorId(c.id), ja = p.quantas(c.id);
-    return `<button type="button" class="${c.raridade}" data-carta="${i}" style="--i:${i}"><span class="raridade">${RARIDADES[c.raridade]}</span>${icone(c.id)}<strong>${carta.nome}</strong><span>${carta.efeito(forcaDa(c.id, c.raridade, progresso.cartas[c.id]), progresso.cartas[c.id])}</span>${ja ? `<small>Você já tem ${ja}: os efeitos somam.</small>` : `<small>${carta.historia}</small>`}</button>`;
+    return `<button type="button" class="${c.raridade}" data-carta="${i}" style="--i:${i}"><span class="raridade">${RARIDADES[c.raridade]}</span>${icone(c.id)}<strong>${carta.nome}</strong><span>${carta.efeito(forcaDa(c.id, c.raridade, progresso.cartas[c.id]), progresso.cartas[c.id], c.raridade)}</span>${ja ? `<small>Você já tem ${ja}: os efeitos somam.</small>` : `<small>${carta.historia}</small>`}</button>`;
   }).join('');
   mostrar('cartas');
 }
