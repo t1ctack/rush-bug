@@ -134,7 +134,8 @@ export class Treino {
     const falta = this.obstaculo.inicio - PARADA[l] - e.distancia;
     // Já fez o gesto: não atrapalha.
     const resolvido = l === 'moto' ? !e.noChao || !e.moto : l === 'pular' ? !e.noChao : l === 'abaixar' ? e.deslize > 0 || e.deslizarAoPousar : !p.pista.obstaculos.some((o) => o.inicio === this.obstaculo!.inicio && o.faixa === e.faixa);
-    if (resolvido || falta < -1) return;
+    // A moto pode pousar já perto da parede. Mesmo assim a cena para: dali o salto ainda passa.
+    if (resolvido || falta < (l === 'moto' ? -PARADA.moto : -1)) return;
     this.ritmo = Math.min(1, 0.3 + Math.max(0, falta) / 14);
     if (falta <= 0) this.congelado = true;
   }

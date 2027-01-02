@@ -40,8 +40,10 @@ export const AJUSTES = {
     livre: 4.6,
     /** Quem planava desce a esta velocidade assim que abre um vão. */
     mergulho: 20,
-    /** Segundos de chão livre que ela exige depois do pouso. */
-    folga: 0.25,
+    /** Se o lugar do pouso some no meio da descida, ela volta a subir a esta velocidade. */
+    retomada: 16,
+    /** Segundos de chão livre depois do pouso, para a pessoa reagir. A exigência cai enquanto ela plana, para não ficar presa no ar. */
+    folga: { ideal: 0.5, minima: 0.2, pressa: 0.6 },
   },
 
   deslize: { duracao: 0.6 },

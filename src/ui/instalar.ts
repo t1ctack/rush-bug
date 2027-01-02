@@ -27,7 +27,27 @@ export function blocoDeInstalar(): string {
   return `<div class="instalar"><img src="./icones/nome-192.png" width="64" height="64" alt=""><div><h3>${convite || celular ? 'Instale o Rush Bug' : 'Leve para o celular'}</h3><p>${passos}</p></div>${sozinho && convite ? '<button type="button" class="segundo" data-instalar>Instalar</button>' : ''}</div>`;
 }
 
-/** Guarda o jogo no aparelho, para abrir rápido e sem internet. */
-export function guardarNoAparelho(): void {
-  if (import.meta.env.MODE === 'production' && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => {});
+let saiuVersaoNova = false;
+let livre = () => false;
+/** Troca para a versão nova só quando não atrapalha. */
+function trocarVersao(): void { if (saiuVersaoNova && livre()) { saiuVersaoNova = false; location.reload(); } }
+
+/** Saiu versão nova? O navegador baixa em segundo plano e avisa quando ela estiver pronta. */
+export function conferirVersao(): void {
+  if (import.meta.env.MODE !== 'production' || !('serviceWorker' in navigator)) return;
+  trocarVersao();
+  void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+}
+
+/** Guarda o jogo no aparelho, para abrir rápido e sem internet, e mantém ele atualizado. `podeRecarregar` diz se a pessoa está parada no menu. */
+export function guardarNoAparelho(podeRecarregar: () => boolean): void {
+  if (import.meta.env.MODE !== 'production' || !('serviceWorker' in navigator)) return;
+  livre = podeRecarregar;
+  const meu = import.meta.url.split('/').pop()!;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // A página aberta pode já ser a nova. Só recarrega se o site estiver usando outro arquivo. O número no fim escapa de qualquer cópia guardada.
+    void fetch(`./?agora=${Date.now()}`, { cache: 'no-store' }).then((r) => r.text()).then((pagina) => { if (/assets\/index-/.test(pagina) && !pagina.includes(meu)) { saiuVersaoNova = true; trocarVersao(); } }).catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirVersao(); });
+  void navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

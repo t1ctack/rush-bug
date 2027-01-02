@@ -61,6 +61,22 @@ describe('tutorial', () => {
     }
   });
 
+  it('na lição da moto ninguém bate, pulando cedo, tarde ou apertando de tudo', () => {
+    const r = new Aleatorio(3), gestos = ['esquerda', 'direita', 'pular', 'abaixar'] as const;
+    for (let vez = 0; vez < 200; vez++) {
+      const p = novo(), t = new Treino(p), ev: Evento[] = [], ef: Efeito[] = [], chama = r.proximo() * 5;
+      t.indice = LICOES.indexOf('moto');
+      for (let s = 0; s < 40 && t.licao === 'moto'; s += DT) {
+        if (s >= chama && !p.estado.moto) p.montar(ef);
+        if (r.proximo() < 0.01) { const g = r.escolher(gestos); if (t.aceita(g)) { agir(p.estado, g, p.pista, ev); t.soltar(); } }
+        if (!t.congelado) { p.avancar(ev, ef); t.passo(ev, DT); }
+        expect(ev.some((e) => e === 'moto-quebrou' || e === 'tropecou' || e === 'renasceu')).toBe(false);
+        ev.length = ef.length = 0;
+      }
+      expect(t.licao).toBe('jetpack');
+    }
+  });
+
   it('não tem fase, ataque nem obstáculo sorteado', () => {
     const p = novo(), ev: Evento[] = [], ef: Efeito[] = [];
     for (let k = 0; k < 60 / DT; k++) p.avancar(ev, ef);

@@ -181,6 +181,28 @@ describe('moto', () => {
     }
   });
 
+  it('trocar de faixa, descer ou pular em cima da hora no meio do salto também não faz bater', { timeout: 120_000 }, () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const p = new Partida(seed, { ...basico, nivelDaMoto: 5 }), e = p.estado, r = new Aleatorio(seed), ev: Evento[] = [], ef: Efeito[] = [];
+      p.montar(ef);
+      while (e.distancia < 12_000) {
+        p.bateria = 1;
+        p.pista.tirarItens();
+        if (p.fase === 'cartas') p.escolherCarta(0);
+        if (e.noChao) agir(e, 'pular', p.pista, ev);
+        else if (e.salto && r.proximo() < 0.02) agir(e, r.escolher(['esquerda', 'direita', 'abaixar'] as const), p.pista, ev);
+        p.avancar(ev, ef);
+        expect(ev.includes('moto-quebrou') || ev.includes('tropecou'), `seed ${seed} a ${e.distancia.toFixed(0)} m`).toBe(false);
+        ev.length = ef.length = 0;
+      }
+    }
+    const pista = new Pista(1, true), e = { ...estadoInicial(), moto: true }, ev: Evento[] = [];
+    for (const faixa of [-1, 0, 1] as const) pista.por({ tipo: 'bloco', faixa, inicio: 1, fim: 25 });
+    agir(e, 'pular', pista, ev);
+    while (e.distancia < 60) avancar(e, pista, ev);
+    expect(e.moto).toBe(true);
+  });
+
   it('a da pista sobe na hora, sem gastar estoque, e enche a bateria de quem já está em uma', () => {
     const p = new Partida(1, basico), ef: Efeito[] = [];
     p.usarItem('moto', ef);

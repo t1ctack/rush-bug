@@ -24,7 +24,7 @@ import { Configuracoes, type Secao } from './ui/configuracoes';
 import type { Nuvem, Placar } from './nuvem/tipos';
 import { TelaDaConta } from './ui/conta';
 import { coroa, icone } from './ui/icones';
-import { aoMudarInstalacao, blocoDeInstalar, guardarNoAparelho, instalar } from './ui/instalar';
+import { aoMudarInstalacao, blocoDeInstalar, conferirVersao, guardarNoAparelho, instalar } from './ui/instalar';
 import { TelaDaLicao } from './ui/licao';
 import { Loja, type Aba } from './ui/loja';
 import { lerPreferencias, salvarPreferencias, type Preferencias } from './ui/preferencias';
@@ -187,7 +187,7 @@ function mostrar(nova: Tela): void {
   mouse.apertado = false;
   (document.activeElement as HTMLElement | null)?.blur();
   if (nova !== 'correndo' && nova !== 'caindo' && nova !== 'abertura') { depositar(); mostrarSaldo(); }
-  if (nova === 'menu') conferirAdm();
+  if (nova === 'menu') { conferirAdm(); conferirVersao(); }
 }
 
 /** Moedas da corrida vão para a carteira aos poucos: fechar a aba não perde quase nada. */
@@ -834,7 +834,7 @@ if (real.recorde.distancia > 0) prefs.tutorial = true;
 if (jaEscolheu(progresso)) { cena.vestir(progresso.personagem, progresso.arma); mostrar('menu'); } else { considerar('menino'); mostrar('escolha'); }
 cena.renderer.setAnimationLoop(quadro);
 pronto = true;
-guardarNoAparelho();
+guardarNoAparelho(() => tela === 'menu');
 desenharAtalho();
 // Só quem já entrou neste aparelho reconecta sozinho.
 if (comNuvem && temConta()) comNuvem().catch(() => { conta.semConexao = true; });
