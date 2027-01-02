@@ -3,7 +3,7 @@ import { AJUSTES } from './ajustes';
 /** Itens que a loja melhora. */
 export type IdItem = 'jetpack' | 'ima-forte' | 'municao' | 'lenta' | 'pulso';
 /** Tudo que dá para pegar no meio da corrida. */
-export type IdNaPista = IdItem | 'coracao';
+export type IdNaPista = IdItem | 'moto' | 'coracao';
 type FaseComItem = 'obstaculos' | 'horda' | 'boss';
 
 export interface Item {
@@ -37,13 +37,14 @@ const PESOS: Record<IdNaPista, Record<FaseComItem, number>> = {
   municao: { obstaculos: 9, horda: 30, boss: 46 },
   jetpack: { obstaculos: 38, horda: 20, boss: 0 },
   lenta: { obstaculos: 16, horda: 14, boss: 32 },
+  moto: { obstaculos: 32, horda: 24, boss: 34 },
   pulso: { obstaculos: 7, horda: 17, boss: 22 },
   coracao: { obstaculos: 4, horda: 3, boss: 0 },
 };
 
 /** Sorteia um item para a fase. O mesmo nunca vem duas vezes seguidas, e o coração só de longe e uma vez por corrida. */
-export function sortearItem(sorte: number, fase: FaseComItem, distancia: number, ultimo: IdNaPista | null, jaTeveCoracao: boolean): IdNaPista {
-  const lista = (Object.keys(PESOS) as IdNaPista[]).filter((id) => id !== ultimo && (id !== 'coracao' || (!jaTeveCoracao && distancia >= AJUSTES.itens.coracaoDesde)));
+export function sortearItem(sorte: number, fase: FaseComItem, distancia: number, ultimo: IdNaPista | null, jaTeveCoracao: boolean, naMoto = false): IdNaPista {
+  const lista = (Object.keys(PESOS) as IdNaPista[]).filter((id) => id !== ultimo && !(id === 'moto' && naMoto) && (id !== 'coracao' || (!jaTeveCoracao && distancia >= AJUSTES.itens.coracaoDesde)));
   let alvo = sorte * lista.reduce((s, id) => s + PESOS[id][fase], 0);
   for (const id of lista) if ((alvo -= PESOS[id][fase]) < 0) return id;
   return lista[0]!;

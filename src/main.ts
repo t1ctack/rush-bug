@@ -627,11 +627,11 @@ function anunciar(titulo: string, texto: string): void {
   somDoAnuncio++;
 }
 
-const AO_PEGAR: Record<Exclude<IdNaPista, 'jetpack'>, readonly [string, string]> = {
+const AO_PEGAR: Record<Exclude<IdNaPista, 'jetpack' | 'moto'>, readonly [string, string]> = {
   'ima-forte': ['Ímã forte', 'As moedas vêm até você'], municao: ['Munição infinita', 'Atire sem parar'], lenta: ['Câmera lenta', 'Tudo devagar, menos você'], pulso: ['Pulso!', 'Limpou a tela'], coracao: ['Coração perdido', 'Você ganhou 1 coração'],
 };
 function pegou(id: IdNaPista): void {
-  if (id === 'jetpack') return;
+  if (id === 'jetpack' || id === 'moto') return;
   anunciar(...AO_PEGAR[id]);
   if (id === 'pulso') som.pulso(); else if (id === 'lenta') som.lento(); else if (id === 'coracao') som.reviver(); else som.carta();
   if (id !== 'coracao') return;
@@ -660,7 +660,7 @@ function reagir(): void {
       case 'efeito-acabou': som.semBateria(); break;
       case 'decolou': som.decolar(); anunciar('Jetpack!', celular ? 'Deslize para os quatro lados' : 'W sobe, S desce'); break;
       case 'pousou-do-ceu': som.semBateria(); break;
-      case 'montou': som.decolar(); anunciar('Na moto', 'Ela aguenta uma batida por você'); break;
+      case 'montou': som.decolar(); anunciar('Na moto', 'Pule: ela passa por cima de tudo'); break;
       case 'bateria-acabou': som.semBateria(); anunciar('Moto sem bateria', '3 segundos sem levar dano'); break;
       case 'aviso': som.avisar(f.ataque); break;
       case 'disparo': som.atirar(partida.arma.area > 0); break;

@@ -8,7 +8,7 @@ export type IdLicao = 'lados' | 'pular' | 'abaixar' | 'desviar' | 'subir' | 'ati
 export const LICOES: readonly IdLicao[] = ['lados', 'pular', 'abaixar', 'desviar', 'subir', 'atirar', 'moto', 'jetpack'];
 
 /** A quantos metros do obstáculo a cena para e espera o gesto. Dali, ele sempre dá certo. */
-const PARADA = { pular: 3.6, abaixar: 3.2, desviar: 6.5 } as const;
+const PARADA = { pular: 3.6, abaixar: 3.2, desviar: 6.5, moto: 7 } as const;
 const FAIXAS: readonly Faixa[] = [-1, 0, 1];
 
 /**
@@ -36,12 +36,14 @@ export class Treino {
     partida.estado.extras = 1;
   }
 
+  /** Já está na moto: agora é hora de pular. */
+  get naMoto(): boolean { return this.licao === 'moto' && this.montou; }
   get licao(): IdLicao { return LICOES[Math.min(this.indice, LICOES.length - 1)]!; }
 
   /** O que a pessoa precisa fazer agora. Vazio = é só olhar. */
   get pede(): Gesto[] {
     const lados: Gesto[] = [...(this.partida.estado.faixa > -1 ? ['esquerda' as const] : []), ...(this.partida.estado.faixa < 1 ? ['direita' as const] : [])];
-    const todos: Record<IdLicao, Gesto[]> = { lados: ['esquerda', 'direita'], pular: ['pular'], abaixar: ['abaixar'], desviar: lados, subir: [], atirar: ['atirar'], moto: this.montou ? [] : ['moto'], jetpack: this.partida.estado.voando ? ['pular', 'abaixar'] : [] };
+    const todos: Record<IdLicao, Gesto[]> = { lados: ['esquerda', 'direita'], pular: ['pular'], abaixar: ['abaixar'], desviar: lados, subir: [], atirar: ['atirar'], moto: !this.montou ? ['moto'] : this.partida.estado.moto && !this.partida.estado.salto ? ['pular'] : [], jetpack: this.partida.estado.voando ? ['pular', 'abaixar'] : [] };
     return todos[this.licao];
   }
   /** Com a cena parada, só o gesto certo solta. */
@@ -83,7 +85,8 @@ export class Treino {
     switch (this.licao) {
       case 'lados': return this.feitos.has('esquerda') && this.feitos.has('direita');
       case 'atirar': return p.mortes - this.mortes >= 3;
-      case 'moto': return this.montou && !e.moto && e.protegido < 1;
+      // Passou por cima. Se bateu, a moto pagou, e a lição também vale.
+      case 'moto': return this.montou && !!this.obstaculo && e.distancia > this.obstaculo.fim + 2 && e.noChao && e.protegido < 1;
       case 'jetpack': return e.voando && this.feitos.has('pular') && this.feitos.has('abaixar');
       default: return !!this.obstaculo && e.distancia > this.obstaculo.fim + 2 && e.noChao;
     }
@@ -94,7 +97,7 @@ export class Treino {
   passo(eventos: readonly Evento[], dt: number): void {
     const p = this.partida, e = p.estado;
     if (this.acabou) return;
-    // Batendo de propósito: a moto é quem paga.
+    // Bateu na parede? A moto é quem paga.
     if (this.licao === 'moto' && this.montada) {
       e.tropeco = 0;
       if (e.moto && !this.montou) { this.montou = true; this.por('bloco', FAIXAS, AJUSTES.obstaculo.bloco.comprimento, 46); }
@@ -127,10 +130,10 @@ export class Treino {
 
     this.ritmo = 1;
     const l = this.licao;
-    if (!this.obstaculo || (l !== 'pular' && l !== 'abaixar' && l !== 'desviar')) return;
+    if (!this.obstaculo || (l !== 'pular' && l !== 'abaixar' && l !== 'desviar' && l !== 'moto')) return;
     const falta = this.obstaculo.inicio - PARADA[l] - e.distancia;
     // Já fez o gesto: não atrapalha.
-    const resolvido = l === 'pular' ? !e.noChao : l === 'abaixar' ? e.deslize > 0 || e.deslizarAoPousar : !p.pista.obstaculos.some((o) => o.inicio === this.obstaculo!.inicio && o.faixa === e.faixa);
+    const resolvido = l === 'moto' ? !e.noChao || !e.moto : l === 'pular' ? !e.noChao : l === 'abaixar' ? e.deslize > 0 || e.deslizarAoPousar : !p.pista.obstaculos.some((o) => o.inicio === this.obstaculo!.inicio && o.faixa === e.faixa);
     if (resolvido || falta < -1) return;
     this.ritmo = Math.min(1, 0.3 + Math.max(0, falta) / 14);
     if (falta <= 0) this.congelado = true;

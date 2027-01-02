@@ -92,7 +92,7 @@ export class Loja {
 
   private moto(): string {
     const nivel = this.progresso.moto, maximo = nivel >= NIVEL_MAXIMO_MOTO;
-    return `<p class="explica">Em cima dela, a próxima batida quebra a moto e não você. Quando quebra ou descarrega, você fica 3 segundos sem levar dano. As moedas da pista valem o dobro, e ela funciona até no boss.</p>${MOTOS.pacotes.map((k, i) => `<article class="vida garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 moto' : `${k.quantos} motos`}</h3></div><div class="acao">${this.preco('motos', i, 'Comprar', k.preco)}</div></article>`).join('')}
+    return `<p class="explica">O pulo dela passa por cima de qualquer obstáculo ou golpe, até no boss. Se bater, quem quebra é a moto, e você fica 3 segundos sem levar dano. As moedas da pista valem o dobro. De vez em quando aparece uma de graça no caminho.</p>${MOTOS.pacotes.map((k, i) => `<article class="vida garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>${k.quantos === 1 ? '1 moto' : `${k.quantos} motos`}</h3></div><div class="acao">${this.preco('motos', i, 'Comprar', k.preco)}</div></article>`).join('')}
       <article data-id="bateria" class="garagem"><div class="desenho">${icone('moto')}</div><div class="texto"><h3>Bateria</h3>${niveis(nivel, NIVEL_MAXIMO_MOTO)}<p>Melhoria permanente: toda moto passa a durar mais.</p>
       <dl><div><dt>Duração</dt><dd>${antesDepois(`${duracaoDaMoto(nivel)} s`, maximo ? undefined : `${duracaoDaMoto(nivel + 1)} s`)}</dd></div></dl></div>
       <div class="acao">${maximo ? '<small>Nível máximo</small>' : this.preco('moto', 'bateria', 'Melhorar', precoDaMoto(nivel))}${this.passos('moto:', `Nível ${nivel}`)}</div></article>`;

@@ -20,6 +20,8 @@ Um robô que erra 3% das decisões cai em 18% dos voos no nível 1 e em 38% no n
 | Pulso | Limpa a tela e fere o boss | 12 a 25% da vida dele | 11 km |
 | Coração perdido | Vale um coração de verdade | não melhora | 67 km |
 
+> Com a moto na lista, os números mudaram. Os atuais estão na [decisão 013](013-salto-da-moto.md).
+
 Somando todos, é um item a cada 1,7 km, perto de um por minuto (medido em 600 km).
 
 - Na primeira volta sempre vem um. Qual deles é sorteado.

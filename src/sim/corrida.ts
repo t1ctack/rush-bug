@@ -42,6 +42,8 @@ export interface Estado {
   protegido: number;
   /** Em cima da moto: a próxima batida quebra a moto, não a pessoa. */
   moto: boolean;
+  /** No salto da moto, do pulo até o pouso. */
+  salto: boolean;
   /** No jetpack: a altura vai de 0 a 2 e o chão deixa de importar. */
   voando: boolean;
   nivel: number;
@@ -63,7 +65,7 @@ export const DT = 1 / AJUSTES.passosPorSegundo;
 export function estadoInicial(): Estado {
   return {
     tempo: 0, distancia: 0, faixa: 0, x: 0, y: 0, vy: 0, noChao: true, piso: 0, beirada: 0, deslize: 0, memoriaDoPulo: 0,
-    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, voando: false, nivel: 1, lento: 0, folga: AJUSTES.protecao.renascer, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
+    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, salto: false, voando: false, nivel: 1, lento: 0, folga: AJUSTES.protecao.renascer, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
   };
 }
 
@@ -98,8 +100,9 @@ function alturaDe(o: Obstaculo, distancia: number): number {
 }
 
 function pular(e: Estado, eventos: Evento[]): void {
-  const { altura, duracaoNoInicio, duracaoNoMaximo } = AJUSTES.pulo;
-  e.vy = (4 * altura) / misturar(duracaoNoInicio, duracaoNoMaximo, progresso(e.distancia));
+  const { altura, duracaoNoInicio, duracaoNoMaximo } = AJUSTES.pulo, { salto } = AJUSTES;
+  e.salto = e.moto;
+  e.vy = e.salto ? (4 * salto.altura) / salto.duracao : (4 * altura) / misturar(duracaoNoInicio, duracaoNoMaximo, progresso(e.distancia));
   e.noChao = false;
   e.beirada = 0;
   e.deslize = 0;
@@ -112,6 +115,25 @@ function deslizar(e: Estado, eventos: Evento[]): void {
   e.deslize = AJUSTES.deslize.duracao;
   e.deslizarAoPousar = false;
   eventos.push('deslizou');
+}
+
+const GRAVIDADE_DO_SALTO = (8 * AJUSTES.salto.altura) / AJUSTES.salto.duracao ** 2;
+
+/** Descendo agora, a moto cairia em cima de um obstáculo ou no meio de um golpe? */
+function semPouso(e: Estado, pista: Pista, perigos: readonly Perigo[]): boolean {
+  const mz = AJUSTES.corpo.meiaProfundidade, ritmo = ritmoDoMundo(e);
+  const queda = (e.vy + Math.sqrt(e.vy * e.vy + 2 * GRAVIDADE_DO_SALTO * e.y)) / GRAVIDADE_DO_SALTO + AJUSTES.salto.folga;
+  const ate = e.distancia + velocidadeDe(e) * ritmo * queda + mz;
+  const embaixo = (f: number) => f === e.faixa || Math.abs(e.x - xDaFaixa(f)) < ALCANCE_LATERAL;
+  if (perigos.some((p) => !p.cancelado && p.de <= e.tempo + queda * ritmo && p.ate >= e.tempo && p.faixas.some((sim, i) => sim && embaixo(i - 1)))) return true;
+  for (let i = e.indice; i < pista.obstaculos.length; i++) {
+    const o = pista.obstaculos[i]!;
+    if (o.inicio > ate) return false;
+    if (o.fim < e.distancia - mz || o.tipo === 'rampa' || !embaixo(o.faixa)) continue;
+    // Em cima de uma plataforma dá para pousar. O que não pode é dar de frente com ela.
+    if (o.tipo !== 'plataforma' || (o.inicio > e.distancia + mz && !pista.obstaculos.some((r) => r.tipo === 'rampa' && r.faixa === o.faixa && r.fim === o.inicio))) return true;
+  }
+  return false;
 }
 
 /** Está embaixo de um obstáculo alto? Então não dá para levantar ainda. */
@@ -149,13 +171,13 @@ export function agir(e: Estado, acao: Acao, pista: Pista, eventos: Evento[]): vo
     case 'abaixar':
       e.memoriaDoPulo = 0;
       if (e.noChao) deslizar(e, eventos);
-      else { e.vy = -AJUSTES.pulo.quedaRapida; e.deslizarAoPousar = true; }
+      else { e.vy = -AJUSTES.pulo.quedaRapida; e.deslizarAoPousar = true; e.salto = false; }
   }
 }
 
 function morrer(e: Estado, causa: Causa, eventos: Evento[]): void {
   if (e.moto) {
-    e.moto = false;
+    e.moto = e.salto = false;
     e.tropeco = 0;
     e.protegido = AJUSTES.protecao.moto;
     eventos.push('moto-quebrou');
@@ -188,7 +210,7 @@ function tropecar(e: Estado, o: Obstaculo, eventos: Evento[]): void {
 
 /** O jetpack acabou ou bateu: a pessoa cai de volta na corrida, protegida. */
 export function descerDoCeu(e: Estado, protegido: number = AJUSTES.protecao.pouso): void {
-  Object.assign(e, { voando: false, noChao: false, vy: 0, deslize: 0, memoriaDoPulo: 0, deslizarAoPousar: false, beirada: 0, tropeco: 0, protegido });
+  Object.assign(e, { voando: false, salto: false, noChao: false, vy: 0, deslize: 0, memoriaDoPulo: 0, deslizarAoPousar: false, beirada: 0, tropeco: 0, protegido });
 }
 
 function voar(e: Estado, pista: Pista, eventos: Evento[], dt: number, antes: number, perigos: readonly Perigo[]): void {
@@ -244,12 +266,16 @@ export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT, per
 
   if (!e.noChao) {
     const duracao = misturar(pulo.duracaoNoInicio, pulo.duracaoNoMaximo, progresso(e.distancia));
-    e.vy -= ((8 * pulo.altura) / (duracao * duracao)) * dt;
+    const { livre, mergulho } = AJUSTES.salto, alto = e.y;
+    if (e.salto && alto === livre) e.vy = -mergulho;
+    e.vy -= (e.salto ? GRAVIDADE_DO_SALTO : (8 * pulo.altura) / (duracao * duracao)) * dt;
     e.y += e.vy * dt;
+    if (e.salto && e.vy <= 0 && e.y < livre && alto >= livre && semPouso(e, pista, perigos)) { e.y = livre; e.vy = 0; }
     if (e.y <= e.piso && e.vy <= 0) {
       e.y = e.piso;
       e.vy = 0;
       e.noChao = true;
+      e.salto = false;
       eventos.push('pousou');
       if (e.deslizarAoPousar) deslizar(e, eventos);
       else if (e.memoriaDoPulo > 0) pular(e, eventos);
@@ -266,7 +292,7 @@ export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT, per
   while (e.indice < lista.length && lista[e.indice]!.inicio + obstaculo.longo.maximo + 2 < e.distancia) e.indice++;
 
   const topo = e.y + (e.deslize > 0 ? corpo.alturaDeslizando : corpo.alturaEmPe);
-  if (e.protegido > 0) return;
+  if (e.protegido > 0 || (e.salto && e.y >= AJUSTES.salto.livre)) return;
   for (const p of perigos) {
     if (p.cancelado || e.tempo < p.de || e.tempo > p.ate || e.y - e.piso >= p.y1 || topo - e.piso <= p.y0) continue;
     for (let f = -1; f <= 1; f++) {
@@ -284,6 +310,7 @@ export function avancar(e: Estado, pista: Pista, eventos: Evento[], dt = DT, per
     if (entrou <= 0) continue;
     if (o.tipo === 'baixo' && e.y >= obstaculo.baixo.altura) continue;
     if (o.tipo === 'alto' && topo <= obstaculo.alto.vao) continue;
+    if (e.salto && ((o.tipo === 'alto' && e.y >= obstaculo.alto.topo) || (o.tipo === 'bloco' && e.y >= obstaculo.bloco.altura))) continue;
 
     if ((o.tipo === 'rampa' || o.tipo === 'plataforma') && e.y >= alturaDe(o, e.distancia) - obstaculo.plataforma.degrau) continue;
 

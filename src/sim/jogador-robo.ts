@@ -26,7 +26,7 @@ export class JogadorRobo {
     if (e.voando && !this.pilota) return;
     if (this.passos++ % 12 === 0) {
       this.espera = Math.max(0, this.espera - 0.1);
-      const saida = procurarSaida(e, p.pista, p.ataques, { reacao: this.espera, intervalo: 0.2, horizonte: 3.2, passo: 1 / 120, limite: 30000 });
+      const saida = procurarSaida(e, p.pista, p.ataques, { reacao: this.espera, intervalo: 0.2, horizonte: 3.2, passo: 1 / 120, limite: 30000, comMoto: true });
       // Sem saída neste instante, olha de novo no passo seguinte, como uma pessoa faria.
       if (saida) this.aflito = 0;
       else { this.passos = 0; this.espera = Math.max(0, this.espera - 1 / 120 + 0.1); if (++this.aflito === 12) this.semSaida++; }

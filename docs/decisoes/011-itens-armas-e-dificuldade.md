@@ -39,6 +39,8 @@ O teste nasceu de um erro: o Coração Extra somava 0,2 batida por nível e arre
 
 ## Moto
 
+> Ela ganhou o salto e passou a aparecer na pista na [decisão 013](013-salto-da-moto.md).
+
 Voar não combinava com o resto: tirava a pessoa da corrida e não podia ser usada no boss. Agora ela é um **escudo na rua**, em qualquer fase.
 
 - Dura de 15 a 30 segundos, conforme a bateria.

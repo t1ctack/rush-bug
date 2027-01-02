@@ -30,6 +30,20 @@ export const AJUSTES = {
     quedaRapida: 30,
   },
 
+  /**
+   * Salto da moto: passa por cima de qualquer obstáculo ou golpe da rua.
+   * Acima de `livre` nada acerta. Na descida, se embaixo não der para pousar, ela plana nessa altura.
+   */
+  salto: {
+    altura: 6.2,
+    duracao: 1.1,
+    livre: 4.6,
+    /** Quem planava desce a esta velocidade assim que abre um vão. */
+    mergulho: 20,
+    /** Segundos de chão livre que ela exige depois do pouso. */
+    folga: 0.25,
+  },
+
   deslize: { duracao: 0.6 },
 
   corpo: { meiaLargura: 0.32, meiaProfundidade: 0.3, alturaEmPe: 1.75, alturaDeslizando: 0.75 },
@@ -37,7 +51,7 @@ export const AJUSTES = {
   obstaculo: {
     meiaLargura: 0.95,
     baixo: { altura: 0.7, comprimento: 0.5 },
-    alto: { vao: 1.05, comprimento: 0.8 },
+    alto: { vao: 1.05, topo: 3.1, comprimento: 0.8 },
     bloco: { altura: 3, comprimento: 2.4 },
     longo: { minimo: 11, maximo: 24 },
     /** Dá para subir pela rampa ou com um pulo, correr por cima e saltar os vãos. */
@@ -106,7 +120,7 @@ export const AJUSTES = {
 
   itens: {
     /** Chance de aparecer um item em cada fase. Na primeira, sempre vem um. Qual deles: itens.ts. */
-    chance: { obstaculos: 0.7, horda: 0.5, boss: 0.4 },
+    chance: { obstaculos: 0.8, horda: 0.6, boss: 0.45 },
     /** O coração só aparece depois destes metros, e no máximo um por corrida. */
     coracaoDesde: 2000,
     /** Até onde o ímã forte puxa. */

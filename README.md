@@ -29,7 +29,7 @@ Cada volta tem três fases, e a seguinte é sempre mais rápida e mais cheia:
 2. **Horda:** pista mais livre e muitos inimigos voando e atacando.
 3. **Boss:** derrotar ou sobreviver até ele fugir. Depois, escolher 1 de 3 cartas. Matar o boss aumenta em 75% a chance de sair carta melhor.
 
-A **moto** do estoque serve de escudo em qualquer fase, até no boss: ela quebra no lugar do jogador e deixa 3 segundos de proteção. O **jetpack** leva para o céu, com muitas moedas, obstáculos e inimigos: bater lá em cima só derruba.
+A **moto** salta por cima de qualquer obstáculo ou golpe, até no boss, e quebra no lugar do jogador se bater. Dá para chamar uma do estoque ou pegar na pista. O **jetpack** leva para o céu, com muitas moedas, obstáculos e inimigos: bater lá em cima só derruba.
 
 Outros itens aparecem de vez em quando: ímã forte, munição infinita, câmera lenta, pulso e, bem raramente, um coração.
 

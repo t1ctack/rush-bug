@@ -368,7 +368,7 @@ export class Cena {
     const s = m * m * (3 - 2 * m);
     this.golpe = amortecer(this.golpe, 0, 16, dt);
     // No céu a câmera acompanha o veículo; na rua, quase não sobe com o pulo.
-    const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 + 0.6) * this.voo;
+    const alto = (this.piso * 0.55 + Math.min(3, y - this.piso) * 0.2 + Math.max(0, y - this.piso - 3) * 0.85) * (1 - this.voo) + (AJUSTES.voo.altitude + (y - AJUSTES.voo.altitude) * 0.62 + 0.6) * this.voo;
     // Correndo: atrás e acima. No menu: de perto, com o personagem ao lado do texto.
     const corrida = this.a.set(this.camX + Math.sin(w * 1.7) * t, 4.35 + r * 0.9 + alto - this.mergulho * 0.1 + Math.sin(w * 2.3) * t, 7.1 + r * 1.2 - this.golpe * 0.12 - this.voo * 1.5);
     // Na abertura o texto sai, e o quadro centraliza em quem vai correr.

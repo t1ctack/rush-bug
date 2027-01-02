@@ -115,7 +115,7 @@ export class Ceu {
 }
 
 const MODELO_DO_ITEM: Record<IdNaPista, readonly [peca: string, escala: number, luz: number]> = {
-  jetpack: ['jetpack', 1.9, 0xffe79a], 'ima-forte': ['item_ima', 1.9, 0xffe79a], municao: ['item_municao', 1.9, 0xffe79a], lenta: ['item_lenta', 1.75, 0xffe79a], pulso: ['item_pulso', 1.9, 0xffe79a], coracao: ['item_coracao', 1.7, 0xff6a80],
+  jetpack: ['jetpack', 1.9, 0xffe79a], 'ima-forte': ['item_ima', 1.9, 0xffe79a], municao: ['item_municao', 1.9, 0xffe79a], lenta: ['item_lenta', 1.75, 0xffe79a], pulso: ['item_pulso', 1.9, 0xffe79a], moto: ['moto', 1, 0x9dffc4], coracao: ['item_coracao', 1.7, 0xff6a80],
 };
 
 /** Itens para pegar: giram sobre um disco de luz, com uma coluna que se vê de longe. */

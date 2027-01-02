@@ -13,7 +13,7 @@ const AJUDA: readonly (readonly [string, string])[] = [
   ['Fique longe da gosma', 'Bater de lado faz tropeçar, e ela chega perto. Dois tropeços seguidos, ou uma batida de frente, e você cai.'],
   ['Atire e recarregue', 'Inimigos derrubados soltam moedas e mantêm o combo. Acabou o pente, a arma esfria antes de voltar.'],
   ['Cada volta tem três partes', 'Obstáculos, horda e boss. Depois do boss você escolhe uma carta. Quem derrota o boss tem mais chance de carta rara.'],
-  ['Use a moto de escudo', 'Ela leva a batida no seu lugar, até no boss, e as moedas valem o dobro. Cada uso gasta uma moto, e na loja tem mais.'],
+  ['Use a moto', 'O pulo dela passa por cima de qualquer obstáculo ou golpe, até no boss. Se bater, ela quebra no seu lugar, e as moedas valem o dobro. Chamar gasta uma do estoque; a que aparece na pista é de graça.'],
   ['Pegue o jetpack', 'Lá em cima tem muitas moedas, obstáculos e inimigos. Bater derruba você de volta na rua, com 3 segundos sem levar dano.'],
   ['Passe pelos itens', 'Ímã, munição infinita, câmera lenta e pulso aparecem de vez em quando. O coração perdido é o mais raro.'],
   ['Corações salvam a corrida', 'Um coração continua de onde você parou. Na mesma corrida, o preço dobra a cada vez.'],

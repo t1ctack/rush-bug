@@ -230,7 +230,7 @@ export class Partida {
     this.ataques = [];
     for (const i of this.inimigos) { i.ataque = null; i.proximo = e.tempo + 2.5; }
     if (this.boss) this.boss.proximo = e.tempo + 2.5;
-    Object.assign(e, { vivo: true, voando: false, causa: null, y: 0, piso: 0, vy: 0, noChao: true, deslize: 0, tropeco: 0, x: e.faixa * AJUSTES.faixa.largura, protegido: AJUSTES.protecao.renascer });
+    Object.assign(e, { vivo: true, voando: false, salto: false, causa: null, y: 0, piso: 0, vy: 0, noChao: true, deslize: 0, tropeco: 0, x: e.faixa * AJUSTES.faixa.largura, protegido: AJUSTES.protecao.renascer });
     this.balas = this.arma.pente;
     this.recarga = 0;
   }
@@ -387,19 +387,23 @@ export class Partida {
   /** Quem controla o estoque é quem chama. */
   montar(efeitos: Efeito[]): boolean {
     if (!this.podeMontar) return false;
+    this.subirNaMoto(efeitos);
+    return true;
+  }
+  private subirNaMoto(efeitos: Efeito[]): void {
     this.estado.moto = true;
     this.estado.tropeco = 0;
     this.bateria = 1;
     efeitos.push({ tipo: 'montou' });
-    return true;
   }
 
   private cuidarDaMoto(efeitos: Efeito[]): void {
     const e = this.estado;
     // No céu ela espera: a bateria só gasta na rua.
     if (!e.moto || e.voando) { if (!e.moto) this.bateria = 0; return; }
-    this.bateria -= DT / this.duracaoDaMoto;
-    if (this.bateria > 0) return;
+    this.bateria = Math.max(0, this.bateria - DT / this.duracaoDaMoto);
+    // Acabou no meio do salto: ela ainda leva a pessoa até o chão.
+    if (this.bateria > 0 || (e.salto && e.y - e.piso > 0.3)) return;
     e.moto = false;
     e.protegido = Math.max(e.protegido, AJUSTES.protecao.moto);
     efeitos.push({ tipo: 'bateria-acabou' });
@@ -417,7 +421,7 @@ export class Partida {
     const e = this.estado, lista = this.pista.itens;
     if (e.tempo >= this.proximoItem && !e.voando && this.fase !== 'comemorar' && this.fase !== 'cartas') {
       this.proximoItem = Infinity;
-      this.ultimoItem = sortearItem(this.rItens.proximo(), this.fase, e.distancia, this.ultimoItem, this.teveCoracao);
+      this.ultimoItem = sortearItem(this.rItens.proximo(), this.fase, e.distancia, this.ultimoItem, this.teveCoracao, e.moto);
       this.teveCoracao ||= this.ultimoItem === 'coracao';
       this.pista.pedirItem(this.ultimoItem);
     }
@@ -436,6 +440,8 @@ export class Partida {
     efeitos.push({ tipo: 'pegou', item: id });
     if (id === 'coracao') { this.coracoes++; return; }
     if (id === 'jetpack') { this.decolar(efeitos); return; }
+    // A da pista não gasta o estoque. Já em cima de uma, enche a bateria.
+    if (id === 'moto') { this.subirNaMoto(efeitos); return; }
     const forca = forcaDoItem(id, this.equipamento.nivelDosItens?.[id] ?? 1);
     if (id === 'lenta') e.lento = forca;
     else if (id === 'pulso') this.soltarPulso(forca / 100, efeitos);
@@ -471,7 +477,7 @@ export class Partida {
   /** Jetpack: sobe, e o relógio da fase para até o pouso. */
   decolar(efeitos: Efeito[]): void {
     const e = this.estado;
-    Object.assign(e, { voando: true, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0 });
+    Object.assign(e, { voando: true, salto: false, nivel: 1, noChao: false, vy: 0, deslize: 0, tropeco: 0, memoriaDoPulo: 0 });
     this.inicioDoVoo = e.distancia;
     this.fimDoVoo = e.distancia + forcaDoItem('jetpack', this.equipamento.nivelDosItens?.jetpack ?? 1);
     this.trocarDeAltura();
@@ -513,8 +519,10 @@ export class Partida {
   ordem(): Ordem | null {
     const e = this.estado, t = e.tempo;
     const a = this.ataques.filter((x) => !x.cancelado && t < x.ate && x.faixas[e.faixa + 1] && (x.nivel === null || x.nivel === e.nivel)).sort((p, q) => p.de - q.de)[0];
-    if (!a || e.protegido > 0.6) return null;
+    if (!a || e.protegido > 0.6 || e.salto) return null;
     const base = { falta: Math.max(0, a.de - t), aviso: a.de - a.inicio };
+    // De moto, pular resolve qualquer golpe da rua.
+    if (e.moto && !e.voando) return { fazer: 'pule', ...base };
     if (a.tipo === 'baixo') return { fazer: 'pule', ...base };
     if (a.tipo === 'alto') return { fazer: 'abaixe', ...base };
     const alcance = velocidadeDe(e) * (base.falta + 0.3);

@@ -8,7 +8,8 @@ import { personagemPorId } from '../src/config/personagens';
 import { ITENS, sortearItem, type IdNaPista } from '../src/config/itens';
 import { Aleatorio } from '../src/sim/aleatorio';
 import { Partida, type Efeito, type Equipamento } from '../src/sim/partida';
-import { agir, type Evento } from '../src/sim/corrida';
+import { agir, avancar, DT, estadoInicial, velocidadeDe, type Evento } from '../src/sim/corrida';
+import { Pista } from '../src/sim/pista';
 
 const niveis = (n = 1) => Object.fromEntries(CARTAS.map((c) => [c.id, n])) as Record<IdCarta, number>;
 const basico: Equipamento = { arma: 'pistola', nivelDaArma: 1, nivelDasCartas: niveis() };
@@ -138,6 +139,57 @@ describe('moto', () => {
     }
   });
 
+  it('o salto passa por cima de qualquer obstáculo, em qualquer velocidade e comprimento', () => {
+    for (const metros of [0, 3000, 20_000]) for (const [tipo, comprimento] of [['baixo', 0.5], ['alto', 0.8], ['bloco', 2.4], ['bloco', 24], ['bloco', 70], ['plataforma', 21]] as const) {
+      const pista = new Pista(1, true), e = { ...estadoInicial(), distancia: metros, moto: true }, ev: Evento[] = [];
+      const inicio = metros + velocidadeDe(e) * 0.3;
+      for (const faixa of [-1, 0, 1] as const) pista.por({ tipo, faixa, inicio, fim: inicio + comprimento });
+      agir(e, 'pular', pista, ev);
+      while (e.distancia < inicio + comprimento + 60) avancar(e, pista, ev);
+      expect([e.moto, e.noChao, ev.includes('tropecou')], `${tipo} ${comprimento} a ${metros} m`).toEqual([true, true, false]);
+    }
+  });
+
+  it('o salto passa por cima de qualquer golpe, nas três faixas', () => {
+    for (const [y0, y1] of [[0, 4], [1.05, 4], [0, 0.55], [0.85, 1.7], [0, 2.3]] as const) for (let atraso = 0.25; atraso < 2; atraso += 0.05) {
+      const pista = new Pista(1, true), e = { ...estadoInicial(), moto: true }, ev: Evento[] = [];
+      agir(e, 'pular', pista, ev);
+      const golpe = { de: atraso, ate: atraso + 0.22, faixas: [true, true, true] as const, y0, y1, cancelado: false };
+      while (e.tempo < Math.min(1, atraso + 0.4)) avancar(e, pista, ev, DT, [golpe]);
+      // Golpe que chega depois do pouso já é caso de pular de novo.
+      if (e.tempo >= atraso + 0.22) expect(e.moto, `golpe até ${y1} em ${atraso.toFixed(2)} s`).toBe(true);
+    }
+  });
+
+  it('quem só pula, sem nunca trocar de faixa, atravessa obstáculos, hordas e bosses', { timeout: 120_000 }, () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const p = new Partida(seed, { ...basico, nivelDaMoto: 5 }), ev: Evento[] = [], ef: Efeito[] = [];
+      let planando = 0;
+      p.montar(ef);
+      while (p.estado.distancia < 12_000) {
+        p.bateria = 1;
+        p.pista.tirarItens();
+        if (p.fase === 'cartas') p.escolherCarta(0);
+        if (p.estado.noChao) agir(p.estado, 'pular', p.pista, ev);
+        p.avancar(ev, ef);
+        // Plana só o bastante para achar chão, sem prender a pessoa no ar.
+        planando = p.estado.salto && p.estado.y === AJUSTES.salto.livre ? planando + DT : 0;
+        expect(planando).toBeLessThan(3);
+        expect(ev.includes('moto-quebrou'), `seed ${seed} a ${p.estado.distancia.toFixed(0)} m`).toBe(false);
+        ev.length = ef.length = 0;
+      }
+    }
+  });
+
+  it('a da pista sobe na hora, sem gastar estoque, e enche a bateria de quem já está em uma', () => {
+    const p = new Partida(1, basico), ef: Efeito[] = [];
+    p.usarItem('moto', ef);
+    expect([p.estado.moto, p.bateria]).toEqual([true, 1]);
+    p.bateria = 0.2;
+    p.usarItem('moto', ef);
+    expect(p.bateria).toBe(1);
+  });
+
   it('funciona no boss, e a moeda da pista vale o dobro em cima dela', () => {
     const p = new Partida(1, basico), ef: Efeito[] = [];
     p.fase = 'boss';
@@ -230,9 +282,10 @@ describe('itens da pista', () => {
     }
     for (const i of ITENS) expect(vezes[i.id]!).toBeGreaterThan(vezes.coracao! * 2);
     for (let k = 0; k < 2000; k++) {
+      expect(sortearItem(r.proximo(), 'horda', 9000, null, false, true)).not.toBe('moto');
       expect(sortearItem(r.proximo(), 'obstaculos', 1999, null, false)).not.toBe('coracao');
       expect(sortearItem(r.proximo(), 'obstaculos', 9000, null, true)).not.toBe('coracao');
-      expect(['municao', 'lenta', 'pulso']).toContain(sortearItem(r.proximo(), 'boss', 9000, null, false));
+      expect(['municao', 'lenta', 'pulso', 'moto']).toContain(sortearItem(r.proximo(), 'boss', 9000, null, false));
     }
   });
 
