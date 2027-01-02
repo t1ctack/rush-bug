@@ -31,6 +31,12 @@ Cada uma tem um motivo para ser melhorada, mesmo por quem já tem as outras.
 | Rajada | Dobro do dano no boss | Demora a esfriar e não trava ninguém |
 | Canhão | A explosão pega quem está perto | Três tiros e metade do dano no boss |
 
+## O que cada melhoria muda
+
+A loja mostra o valor de agora e, em verde, o de depois da compra. Cada carta declara as próprias medidas em `src/config/cartas.ts`, e um teste falha se algum nível não mudar nada.
+
+O teste nasceu de um erro: o Coração Extra somava 0,2 batida por nível e arredondava para baixo, então nenhum nível fazia efeito. Agora cada nível dá 1 segundo a mais sem levar dano depois da batida, de 3 a 7 (valor provisório).
+
 ## Moto
 
 Voar não combinava com o resto: tirava a pessoa da corrida e não podia ser usada no boss. Agora ela é um **escudo na rua**, em qualquer fase.

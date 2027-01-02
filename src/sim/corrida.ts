@@ -47,6 +47,8 @@ export interface Estado {
   nivel: number;
   /** Segundos de câmera lenta que ainda restam. */
   lento: number;
+  /** Segundos sem levar dano depois de renascer. */
+  folga: number;
   /** Cargas do escudo e renascimentos dados por cartas. */
   escudos: number;
   extras: number;
@@ -61,7 +63,7 @@ export const DT = 1 / AJUSTES.passosPorSegundo;
 export function estadoInicial(): Estado {
   return {
     tempo: 0, distancia: 0, faixa: 0, x: 0, y: 0, vy: 0, noChao: true, piso: 0, beirada: 0, deslize: 0, memoriaDoPulo: 0,
-    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, voando: false, nivel: 1, lento: 0, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
+    deslizarAoPousar: false, tropeco: 0, protegido: 0, moto: false, voando: false, nivel: 1, lento: 0, folga: AJUSTES.protecao.renascer, escudos: 0, extras: 0, vivo: true, causa: null, indice: 0,
   };
 }
 
@@ -167,7 +169,7 @@ function morrer(e: Estado, causa: Causa, eventos: Evento[]): void {
   }
   if (e.extras > 0) {
     e.extras--;
-    e.protegido = AJUSTES.protecao.renascer;
+    e.protegido = e.folga;
     eventos.push('renasceu');
     return;
   }

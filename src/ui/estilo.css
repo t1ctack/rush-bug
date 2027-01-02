@@ -134,6 +134,8 @@ h3 { font-size: 32px; line-height: .9; }
 .niveis { display: flex; gap: 4px; } .niveis i { width: 14px; height: 10px; background: #ffffff26; } .niveis .cheio { background: var(--laranja); }
 .texto p { color: #d9d4f7; font-size: 16px; }
 .texto dl { display: flex; flex-wrap: wrap; gap: 2px 20px; font-size: 16px; } .texto dl div { display: flex; gap: 6px; } .texto dt { color: #b9b4ea; } .texto em { font-style: normal; color: #7dffac; } .texto em::before { content: "▸ "; }
+.texto .medida { gap: 2px 18px; } .medida dt { flex-basis: 100%; } .medida dd { white-space: nowrap; } .medida b { font-weight: 700; }
+.subiu :is(dd, .cheio) { animation: subiu .9s ease-out; } @keyframes subiu { 0%, 40% { background: #7dffac4d; box-shadow: 0 0 0 4px #7dffac4d; } }
 .texto ul { font-size: 15px; } .texto li { color: var(--claro); } .texto li b { font-weight: 700; } .comum b { color: var(--comum); } .rara b { color: var(--rara); } .lendaria b { color: var(--lendaria); }
 .acao { display: grid; gap: 6px; text-align: center; } .acao small { font-size: 14px; color: #d9d4f7; } .emuso { font-size: 15px; }
 .comprar { min-height: 54px; padding: 5px 10px; border: 0; border-radius: 4px; background: var(--claro); color: #23113a; line-height: 1.15; font-size: 15px; }

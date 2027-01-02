@@ -1,6 +1,6 @@
 import { AJUSTES } from '../config/ajustes';
 import { armaNoNivel, type Arma, type IdArma } from '../config/armas';
-import { CARTAS, forcaDa, SORTE, type IdCarta, type Raridade } from '../config/cartas';
+import { CARTAS, folgaDoCoracao, forcaDa, PERFURANTE_NO_BOSS, SORTE, type IdCarta, type Raridade } from '../config/cartas';
 import { forcaDoItem, sortearItem, type IdItem, type IdNaPista } from '../config/itens';
 import { duracaoDaMoto, MOEDAS_NA_MOTO } from '../config/moto';
 import { BOSS, dificuldade, INIMIGOS, type TipoInimigo } from '../config/inimigos';
@@ -197,7 +197,11 @@ export class Partida {
     if (this.fase !== 'cartas' || !carta) return;
     this.mao.push(carta);
     if (carta.id === 'escudo') { this.estado.escudos = 1; this.escudoVolta = 0; }
-    if (carta.id === 'coracao-extra') this.estado.extras += Math.floor(forcaDa(carta.id, carta.raridade, this.equipamento.nivelDasCartas[carta.id]));
+    if (carta.id === 'coracao-extra') {
+      const nivel = this.equipamento.nivelDasCartas[carta.id];
+      this.estado.extras += forcaDa(carta.id, carta.raridade, nivel);
+      this.estado.folga = folgaDoCoracao(nivel);
+    }
     this.oferta = [];
     this.volta++;
     this.estado.protegido = Math.max(this.estado.protegido, AJUSTES.protecao.depoisDaCarta);
@@ -300,7 +304,7 @@ export class Partida {
     if (id === ID_BOSS) {
       const b = this.boss;
       if (!b || b.saindo) return;
-      b.vida -= dano * this.arma.contraBoss * (1 + this.forca('perfurante') * 0.15);
+      b.vida -= dano * this.arma.contraBoss * (1 + this.forca('perfurante') * PERFURANTE_NO_BOSS);
       b.ferido = agora;
       efeitos.push({ tipo: 'acerto', ponto });
       if (b.vida <= 0) {
@@ -452,7 +456,7 @@ export class Partida {
     const b = this.boss;
     if (!b || b.saindo) return;
     b.proximo = Math.max(b.proximo, this.estado.tempo + 1);
-    this.ferir(ID_BOSS, (b.vidaMaxima * noBoss) / (this.arma.contraBoss * (1 + this.forca('perfurante') * 0.15)), b, efeitos);
+    this.ferir(ID_BOSS, (b.vidaMaxima * noBoss) / (this.arma.contraBoss * (1 + this.forca('perfurante') * PERFURANTE_NO_BOSS)), b, efeitos);
   }
 
   private gastarEfeitos(antes: number, efeitos: Efeito[]): void {
