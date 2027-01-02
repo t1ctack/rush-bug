@@ -24,5 +24,6 @@ export default defineConfig(({ mode }) => ({
   // "unico": tudo num arquivo só, para mandar o protótipo por link.
   plugins: mode === 'unico' || mode === 'teste' ? [viteSingleFile()] : [semInternet()],
   build: { outDir: mode === 'unico' ? 'dist-unico' : mode === 'teste' ? 'dist-teste' : 'dist', chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'] },
+  // O robô joga quilômetros em alguns testes, e as máquinas do GitHub variam de velocidade.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
 }));
